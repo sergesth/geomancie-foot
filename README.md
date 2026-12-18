@@ -4,6 +4,8 @@ Application web autonome de prédiction ludique par géomancie africaine Latouro
 
 Dans **Match unique**, les rencontres de la ligue et de la date choisies sont chargées automatiquement. Sélectionner une rencontre remplit les champs domicile/extérieur et conserve l'identifiant du match pour retrouver plus facilement son résultat. En **Journée**, le calendrier se recharge automatiquement après le choix de la ligue ou de la date.
 
+Dans **Réglages → Présentation du bouclier**, l'option **GEOBOARD** reprend la disposition numérotée visible dans l'onglet `Vue` et affiche les lignes sous la forme `I`/`II`. L'addition ligne par ligne suit la parité des formules Excel `EST.PAIR` (somme impaire → `I`, somme paire → `II`). La grille Latourou d'origine reste disponible ; ce choix de présentation ne modifie ni les tirages, ni les prévisions.
+
 ## Publier gratuitement sur GitHub Pages
 
 GitHub Pages héberge gratuitement les sites des dépôts publics avec le plan GitHub Free. Pour un dépôt nommé `geomancie-foot`, l'adresse sera :

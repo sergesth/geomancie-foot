@@ -51,6 +51,9 @@
   .fig.big .dt{width:9px;height:9px;} .fig.big .ln{height:10px;gap:4px;}
   .houses{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px;}
   @media(max-width:640px){.houses{grid-template-columns:repeat(2,1fr);}}
+  .shield-scroll{width:100%;overflow-x:auto;padding-bottom:4px;}
+  .houses.geoboard{grid-template-columns:repeat(8,minmax(76px,1fr));grid-template-rows:repeat(4,minmax(112px,auto));grid-auto-rows:minmax(112px,auto);min-width:720px;}
+  .fig.roman .ln{height:10px;font-size:11px;line-height:1;font-weight:800;white-space:nowrap;color:#292524;}
   .hcell{border:1px solid var(--line);border-radius:11px;padding:8px 6px;background:#fffdf7;text-align:center;position:relative;}
   .hcell .hn{position:absolute;top:4px;left:6px;font-size:10px;font-weight:800;color:#fff;background:var(--green);border-radius:6px;padding:1px 6px;}
   .hcell .nm{font-size:12.5px;font-weight:800;color:var(--green-dark);margin-top:14px;}
@@ -142,6 +145,9 @@
         <div><label>Clé football-data.org (optionnelle)</label><input type="password" id="apiKey" autocomplete="off" placeholder="Clé X-Auth-Token"></div>
       </div>
       <p class="small">Les clés restent dans le stockage local de ce navigateur (elles sont exclues des exports JSON). Créer une clé : <a href="https://dashboard.api-football.com/register" target="_blank" rel="noopener">API-Football</a> · <a href="https://www.football-data.org/client/register" target="_blank" rel="noopener">football-data.org</a>. API-Football est à privilégier pour les cartons, remplacements et statistiques détaillées ; la disponibilité dépend de la ligue, de la saison et du quota du compte.</p>
+      <label for="shieldLayoutSel">Présentation du bouclier</label>
+      <select id="shieldLayoutSel"><option value="latourou">Latourou — grille 1 à 16</option><option value="geoboard">GEOBOARD — disposition Excel et lignes I / II</option></select>
+      <p class="small">La vue GEOBOARD reprend l’ordre visible dans l’onglet Vue ; le calcul des figures et les prévisions restent ceux du mode Latourou.</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" id="showLatin" style="width:auto;"> Afficher les équivalents latins en référence (Via, Populus…)</label>
     </section>
 
@@ -227,7 +233,7 @@
     <section class="card">
       <h2>Comment ça marche ?</h2>
       <details open><summary>Les 16 figures du Latourou</summary>
-        <p class="small">Chaque figure = 4 lignes (Feu, Air, Eau, Terre), point simple (ouvert) ou double (fermé). Les 16 figures portent des noms bambara classés par élément : <b>Feu</b> (Est) — Sedjo, Adama, Allahoutaala, Moussa ; <b>Vent</b> (Sud) — Malidjou, Lomara, Badra, Zoumana ; <b>Eau</b> (Nord) — Aliba, Inza, Taliki, Laoussine ; <b>Banco/Terre</b> (Ouest) — Almangossi, Massa Solo, Nouhou, Garia. Les Filles sont la transposition des Mères ; Nièces, Témoins, Juge et Réconciliateur (« parole de Dieu ») par addition géomantique.</p></details>
+        <p class="small">Chaque figure = 4 lignes (Feu, Air, Eau, Terre), point simple (ouvert) ou double (fermé). Les 16 figures portent des noms bambara classés par élément : <b>Feu</b> (Est) — Sedjo, Adama, Allahoutaala, Moussa ; <b>Vent</b> (Sud) — Malidjou, Lomara, Badra, Zoumana ; <b>Eau</b> (Nord) — Aliba, Inza, Taliki, Laoussine ; <b>Banco/Terre</b> (Ouest) — Almangossi, Massa Solo, Nouhou, Garia. Pour l’addition par ligne, une somme impaire donne I (simple) et une somme paire II (double), comme dans les formules EST.PAIR du classeur. Les Filles sont la transposition des Mères ; Nièces, Témoins, Juge et Réconciliateur (« parole de Dieu ») sont obtenus par addition géomantique.</p></details>
       <details><summary>Les 16 maisons numérotées</summary>
         <p class="small">Maisons 1-4 = Mères (le consultant/domicile, les gains, l'entourage, le foyer) ; 5-8 = Filles (jeunes, maladie, adversaire, extérieur) ; 9-12 = Nièces (voyages, service, espoirs, obstacles) ; 13-14 = Témoins (domicile / extérieur) ; 15 = Juge (conclusion) ; 16 = Réconciliateur (confirmation). Chaque maison influence un aspect du match selon la tradition choisie.</p></details>
       <details><summary>Ligues, calendriers et récupération des événements</summary>
@@ -293,6 +299,7 @@ const FIGURES = [
 ];
 const F = i => FIGURES[i];
 const idx = b => b[0]*8 + b[1]*4 + b[2]*2 + b[3];
+/* Parité par ligne : équivalent à EST.PAIR dans GEOBOARD (somme paire → II/0, impaire → I/1). */
 const add = (a,b) => a ^ b;
 const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
 const pct = x => Math.round(x*100)+"%";
@@ -321,6 +328,13 @@ const HOUSES = [
   {n:15, role:"Juge", title:"Le Juge", foot:"Conclusion : issue probable du match."},
   {n:16, role:"Réconciliateur", title:"La Parole", foot:"Confirmation, tournant décisif."}
 ];
+/* Disposition de la feuille Vue de GEOBOARD, exprimée en rangée/colonne d'une grille de 8 colonnes. */
+const GEOBOARD_LAYOUT = {
+  6:[1,1],5:[1,2],4:[1,3],3:[1,4],2:[1,5],1:[1,6],16:[1,7],15:[1,8],
+  10:[2,1],9:[2,3],8:[2,5],7:[2,7],
+  12:[3,2],11:[3,6],13:[4,3],14:[4,5]
+};
+const GEOBOARD_ORDER = [6,5,4,3,2,1,16,15,10,9,8,7,12,11,13,14];
 
 /* ================= TRADITIONS (correspondance des positions) ================= */
 /* indices de positions : 0-3 Mères, 4-7 Filles, 8-11 Nièces, 12 Témoin droit, 13 Témoin gauche, 14 Juge, 15 Réconciliateur */
@@ -380,7 +394,7 @@ function buildShield(m){
 
 /* ================= STOCKAGE ================= */
 const LS_KEY = "geomancie_foot_latourou_v2";
-const DEFAULT_SETTINGS = {tradition:"latourou", provider:"auto", apiKey:"", apiFootballKey:"", showLatin:false, leagueId:"civ", dayLeagueId:"civ"};
+const DEFAULT_SETTINGS = {tradition:"latourou", shieldLayout:"latourou", provider:"auto", apiKey:"", apiFootballKey:"", showLatin:false, leagueId:"civ", dayLeagueId:"civ"};
 function emptyEventLearning(){return {redCard:{yes:0,no:0,n:0},penalty:{yes:0,no:0,n:0}};}
 function normalizeEventLearning(data){
   const out=emptyEventLearning();
@@ -501,6 +515,7 @@ function applyLearning(pred, sh){
 
 /* ================= RENDU ================= */
 function figHTML(i, big){ const f=F(i); return `<div class="fig${big?" big":""}">${f.bits.map(b=>`<div class="ln">${b?'<span class="dt"></span>':'<span class="dt"></span><span class="dt"></span>'}</div>`).join("")}</div>`; }
+function figRomanHTML(i){ const f=F(i); return `<div class="fig big roman" aria-label="${f.bits.map(b=>b?"I":"II").join(" ")}">${f.bits.map(b=>`<div class="ln">${b?"I":"II"}</div>`).join("")}</div>`; }
 function showLatin(){ return DB.settings.showLatin; }
 
 let selMothers=[null,null,null,null], currentShield=null, currentPred=null;
@@ -530,13 +545,16 @@ function maybeGenerate(){
   document.getElementById("saveMsg").textContent="";
 }
 function renderShield(){
-  const sh=currentShield;
-  document.getElementById("shieldOut").innerHTML = `<div class="houses">${sh.positions.map((v,i)=>{
-    const h=HOUSES[i], f=F(v);
-    const cls = h.role==="Juge"?"judge":h.role==="Témoin"?"wit":h.role==="Réconciliateur"?"rec":"";
-    return `<div class="hcell ${cls}"><span class="hn">M${h.n}</span>${figHTML(v,true)}<div class="nm">${f.name}</div><div class="el">${f.el} · ${f.dir}</div>${showLatin()?`<div class="lat">${f.lat}</div>`:""}<div class="small" style="font-size:10px;">${h.title}</div></div>`;
-  }).join("")}</div>
-  <p class="small" style="margin-top:10px;">M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).</p>`;
+  const sh=currentShield, geoboard=DB.settings.shieldLayout==="geoboard";
+  const order=(geoboard?GEOBOARD_ORDER:HOUSES.map(h=>h.n)).map(n=>HOUSES[n-1]);
+  const cells=order.map(h=>{
+    const v=sh.positions[h.n-1], f=F(v), cls=h.role==="Juge"?"judge":h.role==="Témoin"?"wit":h.role==="Réconciliateur"?"rec":"";
+    const pos=geoboard?GEOBOARD_LAYOUT[h.n]:null, place=pos?` style="grid-row:${pos[0]};grid-column:${pos[1]};"`:"";
+    return `<div class="hcell ${cls}" data-house="${h.n}"${place}><span class="hn">M${h.n}</span>${geoboard?figRomanHTML(v):figHTML(v,true)}<div class="nm">${f.name}</div><div class="el">${f.el} · ${f.dir}</div>${showLatin()?`<div class="lat">${f.lat}</div>`:""}<div class="small" style="font-size:10px;">${h.title}</div></div>`;
+  }).join("");
+  const layout=geoboard?`<div class="shield-scroll"><div class="houses geoboard" role="group" aria-label="Disposition GEOBOARD des 16 maisons">${cells}</div></div>`:`<div class="houses">${cells}</div>`;
+  const note=geoboard?"Vue GEOBOARD : 6–5–4–3–2–1–16–15 en haut, puis 10–9–8–7, 12–11 et 13–14. I = ligne simple ; II = ligne double.":"M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).";
+  document.getElementById("shieldOut").innerHTML=`${layout}<p class="small" style="margin-top:10px;">${note}</p>`;
 }
 function bar(label,val,cls){ return `<div class="probbar"><div class="pl"><span>${label}</span><b>${pct(val)}</b></div><div class="track"><div class="fill ${cls}" style="width:${Math.round(val*100)}%"></div></div></div>`; }
 function evbar(label,val){ return `<div class="evrow"><span style="width:150px">${label}</span><div class="track"><div class="fill home" style="width:${Math.round(val*100)}%"></div></div><span class="pct">${pct(val)}</span></div>`; }
@@ -598,6 +616,7 @@ document.getElementById("matchDate").addEventListener("change",()=>loadSingleFix
 document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadDayFixtures();});
 document.getElementById("dayDate").addEventListener("change",()=>loadDayFixtures());
 document.getElementById("traditionSel").addEventListener("change",e=>{DB.settings.tradition=e.target.value;saveDB();maybeGenerate();});
+document.getElementById("shieldLayoutSel").addEventListener("change",e=>{DB.settings.shieldLayout=e.target.value==="geoboard"?"geoboard":"latourou";saveDB();if(currentShield)renderShield();});
 document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.showLatin=e.target.checked;saveDB();if(currentShield)renderShield();});
 
 /* ================= ENREGISTRER (match unique) ================= */
@@ -1226,6 +1245,7 @@ function syncSettingsUI(){
   const leagueId=LEAGUES.some(l=>l.id===DB.settings.leagueId)?DB.settings.leagueId:"civ";
   const dayId=LEAGUES.some(l=>l.id===DB.settings.dayLeagueId)?DB.settings.dayLeagueId:leagueId;
   document.getElementById("traditionSel").value=TRADITIONS[DB.settings.tradition]?DB.settings.tradition:"latourou";
+  document.getElementById("shieldLayoutSel").value=DB.settings.shieldLayout==="geoboard"?"geoboard":"latourou";
   document.getElementById("providerSel").value=["auto","api-football","football-data","thesportsdb"].includes(DB.settings.provider)?DB.settings.provider:"auto";
   document.getElementById("apiKey").value=DB.settings.apiKey||"";document.getElementById("apiFootballKey").value=DB.settings.apiFootballKey||"";
   document.getElementById("leagueSel").value=leagueId;document.getElementById("dayLeague").value=dayId;
