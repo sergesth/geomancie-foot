@@ -4,7 +4,9 @@ Application web autonome de prédiction ludique par géomancie africaine Latouro
 
 Dans **Match unique**, les rencontres de la ligue et de la date choisies sont chargées automatiquement. Sélectionner une rencontre remplit les champs domicile/extérieur et conserve l'identifiant du match pour retrouver plus facilement son résultat. En **Journée**, le calendrier se recharge automatiquement après le choix de la ligue ou de la date.
 
-Dans **Réglages → Présentation du bouclier**, l'option **GEOBOARD** reprend la disposition numérotée visible dans l'onglet `Vue` et affiche les lignes sous la forme `I`/`II`. L'addition ligne par ligne suit la parité des formules Excel `EST.PAIR` (somme impaire → `I`, somme paire → `II`). La grille Latourou d'origine reste disponible ; ce choix de présentation ne modifie ni les tirages, ni les prévisions.
+Dans **Réglages → Calcul et présentation du bouclier**, **Latourou** reste le mode par défaut et conserve son calcul classique. **GEOBOARD** reproduit la séquence de la feuille Excel : les quatre figures de départ sont les sources `Traçage!M1:M4`, les Filles sont obtenues par transposition, puis les associations sont calculées ligne par ligne. Le code de la première figure (table `Nature!D2:E17`, nom défini `Figure`) sélectionne le décalage de maisons via la table `Numero`. Les lignes s'affichent en `I`/`II` ; l'addition suit `EST.PAIR` (somme impaire → `I`, paire → `II`).
+
+Vérification de référence : pour les sources `2111`, `2212`, `2211`, `1122`, le code Excel de la première figure est `3`. Le mode GEOBOARD reproduit alors les 16 valeurs de la capture, de M1 à M16 : `2211, 1122, 2221, 1221, 1112, 1212, 2121, 1111, 1222, 2122, 1212, 1122, 2112, 2221, 2111, 2212`. Le choix de tradition pour les interprétations/prévisions reste indépendant du mode de calcul.
 
 ## Publier gratuitement sur GitHub Pages
 

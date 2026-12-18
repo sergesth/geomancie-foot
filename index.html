@@ -145,9 +145,9 @@
         <div><label>Clé football-data.org (optionnelle)</label><input type="password" id="apiKey" autocomplete="off" placeholder="Clé X-Auth-Token"></div>
       </div>
       <p class="small">Les clés restent dans le stockage local de ce navigateur (elles sont exclues des exports JSON). Créer une clé : <a href="https://dashboard.api-football.com/register" target="_blank" rel="noopener">API-Football</a> · <a href="https://www.football-data.org/client/register" target="_blank" rel="noopener">football-data.org</a>. API-Football est à privilégier pour les cartons, remplacements et statistiques détaillées ; la disponibilité dépend de la ligue, de la saison et du quota du compte.</p>
-      <label for="shieldLayoutSel">Présentation du bouclier</label>
-      <select id="shieldLayoutSel"><option value="latourou">Latourou — grille 1 à 16</option><option value="geoboard">GEOBOARD — disposition Excel et lignes I / II</option></select>
-      <p class="small">La vue GEOBOARD reprend l’ordre visible dans l’onglet Vue ; le calcul des figures et les prévisions restent ceux du mode Latourou.</p>
+      <label for="shieldLayoutSel">Calcul et présentation du bouclier</label>
+      <select id="shieldLayoutSel"><option value="latourou">Latourou — calcul classique, grille 1 à 16</option><option value="geoboard">GEOBOARD — calcul Excel et disposition dédiée</option></select>
+      <p class="small">En GEOBOARD, les 4 figures choisies sont les sources M1–M4 de Traçage ; Excel les réindexe selon le code de la première figure, puis applique transposition et associations. La tradition choisie séparément continue de régler l’interprétation des maisons. Latourou reste le mode par défaut.</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" id="showLatin" style="width:auto;"> Afficher les équivalents latins en référence (Via, Populus…)</label>
     </section>
 
@@ -183,8 +183,8 @@
         <div><label>Buteurs clés domicile (optionnel, séparés par virgules)</label><input type="text" id="playersHome" placeholder="Ex. Koné, Traoré"></div>
         <div><label>Buteurs clés extérieur (optionnel)</label><input type="text" id="playersAway" placeholder="Ex. Diabaté, Bamba"></div>
       </div>
-      <h3>Les 4 figures mères (Latourou)</h3>
-      <p class="small">Choisis une figure pour chaque Mère, ou lance un <b>tirage aléatoire</b> (16 lignes jetées).</p>
+      <h3>Les 4 figures de départ</h3>
+      <p class="small">Choisis une figure pour chacune des quatre sources. En Latourou, elles sont les Mères ; en GEOBOARD, elles correspondent aux figures M1–M4 de l’onglet Traçage. Tu peux aussi lancer un <b>tirage aléatoire</b> (16 lignes jetées).</p>
       <div id="mothersPicker"></div>
       <div class="btnrow">
         <button class="btn btn-gold" id="btnRandom">🎲 Tirage aléatoire des 16 lignes</button>
@@ -207,15 +207,15 @@
       <div id="dayRows"></div>
       <div class="btnrow">
         <button class="btn btn-ghost" id="btnAddMatch">+ Ajouter un match</button>
-        <button class="btn btn-gold" id="btnRandomDay">🎲 Tirer les mères de tous</button>
+        <button class="btn btn-gold" id="btnRandomDay">🎲 Tirer les 4 figures de tous</button>
         <button class="btn btn-primary" id="btnSaveDay">💾 Générer et enregistrer</button>
       </div>
-      <p class="small">Les matchs se chargent automatiquement après le choix de la date ou de la ligue ; utilise « Actualiser » si nécessaire. La couverture dépend du fournisseur. Tu peux toujours ajouter un match manuellement ; chaque rencontre reçoit son propre tirage Latourou.</p>
+      <p class="small">Les matchs se chargent automatiquement après le choix de la date ou de la ligue ; utilise « Actualiser » si nécessaire. La couverture dépend du fournisseur. Tu peux toujours ajouter un match manuellement ; chaque rencontre reçoit ses quatre figures de départ et le calcul du mode choisi.</p>
     </section>
 
     <!-- BOUCLIER / MAISONS -->
     <section class="card hidden" id="sec-shield">
-      <h2>2 · Les 16 maisons du Latourou</h2>
+      <h2>2 · Les 16 maisons du bouclier</h2>
       <div id="shieldOut"></div>
     </section>
 
@@ -233,7 +233,7 @@
     <section class="card">
       <h2>Comment ça marche ?</h2>
       <details open><summary>Les 16 figures du Latourou</summary>
-        <p class="small">Chaque figure = 4 lignes (Feu, Air, Eau, Terre), point simple (ouvert) ou double (fermé). Les 16 figures portent des noms bambara classés par élément : <b>Feu</b> (Est) — Sedjo, Adama, Allahoutaala, Moussa ; <b>Vent</b> (Sud) — Malidjou, Lomara, Badra, Zoumana ; <b>Eau</b> (Nord) — Aliba, Inza, Taliki, Laoussine ; <b>Banco/Terre</b> (Ouest) — Almangossi, Massa Solo, Nouhou, Garia. Pour l’addition par ligne, une somme impaire donne I (simple) et une somme paire II (double), comme dans les formules EST.PAIR du classeur. Les Filles sont la transposition des Mères ; Nièces, Témoins, Juge et Réconciliateur (« parole de Dieu ») sont obtenus par addition géomantique.</p></details>
+        <p class="small">Chaque figure = 4 lignes (Feu, Air, Eau, Terre), point simple (ouvert) ou double (fermé). Les 16 figures portent des noms bambara classés par élément : <b>Feu</b> (Est) — Sedjo, Adama, Allahoutaala, Moussa ; <b>Vent</b> (Sud) — Malidjou, Lomara, Badra, Zoumana ; <b>Eau</b> (Nord) — Aliba, Inza, Taliki, Laoussine ; <b>Banco/Terre</b> (Ouest) — Almangossi, Massa Solo, Nouhou, Garia. Pour l’addition par ligne, une somme impaire donne I (simple) et une somme paire II (double), comme dans les formules EST.PAIR du classeur. En Latourou, les Filles sont la transposition des Mères, puis viennent Nièces, Témoins, Juge et Réconciliateur. En GEOBOARD, la séquence et sa numérotation suivent la table Excel.</p></details>
       <details><summary>Les 16 maisons numérotées</summary>
         <p class="small">Maisons 1-4 = Mères (le consultant/domicile, les gains, l'entourage, le foyer) ; 5-8 = Filles (jeunes, maladie, adversaire, extérieur) ; 9-12 = Nièces (voyages, service, espoirs, obstacles) ; 13-14 = Témoins (domicile / extérieur) ; 15 = Juge (conclusion) ; 16 = Réconciliateur (confirmation). Chaque maison influence un aspect du match selon la tradition choisie.</p></details>
       <details><summary>Ligues, calendriers et récupération des événements</summary>
@@ -392,6 +392,45 @@ function buildShield(m){
   return {mothers:m, daughters, nieces, witnesses, judge, reconciler, positions};
 }
 
+/* ================= GEOBOARD (calcul Excel) =================
+   Nature!D2:E17, named range `Figure`: pattern -> code 1..16.
+   The `Numero` table maps calculation slots M1..M16 to houses by
+   house = wrap(slot - (code(M1) - 1)). */
+const GEOBOARD_FIGURE_NUMBERS = {
+  "1-1-2-1":1, "1-2-2-2":2, "2-1-1-1":3, "2-2-1-2":4,
+  "1-1-1-1":5, "1-2-1-2":6, "2-1-2-2":7, "2-2-2-1":8,
+  "1-1-2-2":9, "1-2-2-1":10, "2-1-1-2":11, "2-2-1-1":12,
+  "1-1-1-2":13, "1-2-1-1":14, "2-1-2-1":15, "2-2-2-2":16
+};
+function geoboardPatternKey(figureId){
+  return F(figureId).bits.map(bit=>bit?"1":"2").join("-");
+}
+function buildGeoBoardShield(m){
+  const mothers=[...m];
+  const daughters=[0,1,2,3].map(r=>idx([F(mothers[0]).bits[r],F(mothers[1]).bits[r],F(mothers[2]).bits[r],F(mothers[3]).bits[r]]));
+  const association1=[
+    add(mothers[0],mothers[1]), add(mothers[2],mothers[3]),
+    add(daughters[0],daughters[1]), add(daughters[2],daughters[3])
+  ];
+  const association2=[add(association1[0],association1[1]),add(association1[2],association1[3])];
+  const association3=add(association2[0],association2[1]);
+  const association4=add(association3,mothers[0]);
+  const slots=[...mothers,...daughters,...association1,...association2,association3,association4];
+  const startCode=GEOBOARD_FIGURE_NUMBERS[geoboardPatternKey(mothers[0])];
+  if(!Number.isInteger(startCode)) throw new Error("Figure GEOBOARD non reconnue");
+  const positions=Array(16).fill(null);
+  slots.forEach((figure,slotIndex)=>{
+    const houseIndex=((slotIndex-(startCode-1))%16+16)%16;
+    positions[houseIndex]=figure;
+  });
+  const witnesses=[positions[12],positions[13]], judge=positions[14], reconciler=positions[15];
+  return {mothers,daughters,nieces:association1,witnesses,judge,reconciler,positions,
+    geoboard:{startCode,slots,association1,association2,association3,association4}};
+}
+function buildCurrentShield(m){
+  return DB.settings.shieldLayout==="geoboard" ? buildGeoBoardShield(m) : buildShield(m);
+}
+
 /* ================= STOCKAGE ================= */
 const LS_KEY = "geomancie_foot_latourou_v2";
 const DEFAULT_SETTINGS = {tradition:"latourou", shieldLayout:"latourou", provider:"auto", apiKey:"", apiFootballKey:"", showLatin:false, leagueId:"civ", dayLeagueId:"civ"};
@@ -521,8 +560,8 @@ function showLatin(){ return DB.settings.showLatin; }
 let selMothers=[null,null,null,null], currentShield=null, currentPred=null;
 let singleFixtureMatches=[], selectedSingleFixture=null, singleScheduleRequest=0;
 function renderPicker(){
-  const box=document.getElementById("mothersPicker");
-  box.innerHTML=[0,1,2,3].map(m=>`<div class="mother"><div class="mlabel"><span>Mère ${m+1} · Maison ${m+1}</span><span class="msel" id="msel${m}">${selMothers[m]===null?"— choisis —":F(selMothers[m]).name}</span></div>
+  const box=document.getElementById("mothersPicker"), geoboard=DB.settings.shieldLayout==="geoboard";
+  box.innerHTML=[0,1,2,3].map(m=>`<div class="mother"><div class="mlabel"><span>${geoboard?`Source ${m+1} · Traçage M${m+1}`:`Mère ${m+1} · Maison ${m+1}`}</span><span class="msel" id="msel${m}">${selMothers[m]===null?"— choisis —":F(selMothers[m]).name}</span></div>
     <div class="figgrid">${FIGURES.map((f,i)=>`<button type="button" class="figbtn ${selMothers[m]===i?"sel":""}" data-m="${m}" data-f="${i}" title="${f.name} (${f.el}, ${f.dir}) — ${f.desc}">${figHTML(i,false)}<span class="fname">${f.name}</span></button>`).join("")}</div></div>`).join("");
   box.querySelectorAll(".figbtn").forEach(b=>b.addEventListener("click",()=>{ selMothers[+b.dataset.m]=+b.dataset.f; renderPicker(); maybeGenerate(); }));
 }
@@ -538,7 +577,7 @@ function updateTeamSuggestions(id=document.getElementById("leagueSel").value){
 }
 function maybeGenerate(){ 
   if(selMothers.some(x=>x===null)){ document.getElementById("sec-shield").classList.add("hidden"); document.getElementById("sec-pred").classList.add("hidden"); return; }
-  currentShield=buildShield(selMothers);
+  currentShield=buildCurrentShield(selMothers);
   currentPred=applyLearning(predict(currentShield, DB.settings.tradition, players("playersHome"), players("playersAway")), currentShield);
   renderShield(); renderPred();
   document.getElementById("sec-shield").classList.remove("hidden"); document.getElementById("sec-pred").classList.remove("hidden");
@@ -553,7 +592,7 @@ function renderShield(){
     return `<div class="hcell ${cls}" data-house="${h.n}"${place}><span class="hn">M${h.n}</span>${geoboard?figRomanHTML(v):figHTML(v,true)}<div class="nm">${f.name}</div><div class="el">${f.el} · ${f.dir}</div>${showLatin()?`<div class="lat">${f.lat}</div>`:""}<div class="small" style="font-size:10px;">${h.title}</div></div>`;
   }).join("");
   const layout=geoboard?`<div class="shield-scroll"><div class="houses geoboard" role="group" aria-label="Disposition GEOBOARD des 16 maisons">${cells}</div></div>`:`<div class="houses">${cells}</div>`;
-  const note=geoboard?"Vue GEOBOARD : 6–5–4–3–2–1–16–15 en haut, puis 10–9–8–7, 12–11 et 13–14. I = ligne simple ; II = ligne double.":"M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).";
+  const note=geoboard?`Calcul GEOBOARD Excel (code de départ ${sh.geoboard.startCode}) : sources, transposition puis associations; disposition 6–5–4–3–2–1–16–15, puis 10–9–8–7, 12–11 et 13–14. I = ligne simple ; II = ligne double.`:"Latourou : M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).";
   document.getElementById("shieldOut").innerHTML=`${layout}<p class="small" style="margin-top:10px;">${note}</p>`;
 }
 function bar(label,val,cls){ return `<div class="probbar"><div class="pl"><span>${label}</span><b>${pct(val)}</b></div><div class="track"><div class="fill ${cls}" style="width:${Math.round(val*100)}%"></div></div></div>`; }
@@ -616,14 +655,14 @@ document.getElementById("matchDate").addEventListener("change",()=>loadSingleFix
 document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadDayFixtures();});
 document.getElementById("dayDate").addEventListener("change",()=>loadDayFixtures());
 document.getElementById("traditionSel").addEventListener("change",e=>{DB.settings.tradition=e.target.value;saveDB();maybeGenerate();});
-document.getElementById("shieldLayoutSel").addEventListener("change",e=>{DB.settings.shieldLayout=e.target.value==="geoboard"?"geoboard":"latourou";saveDB();if(currentShield)renderShield();});
+document.getElementById("shieldLayoutSel").addEventListener("change",e=>{DB.settings.shieldLayout=e.target.value==="geoboard"?"geoboard":"latourou";saveDB();renderPicker();if(currentShield)maybeGenerate();});
 document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.showLatin=e.target.checked;saveDB();if(currentShield)renderShield();});
 
 /* ================= ENREGISTRER (match unique) ================= */
 function makeRecord(o){
   return {id:Date.now()+Math.floor(Math.random()*999), date:o.date, home:o.home, away:o.away, competition:o.competition||"",
     leagueId:o.leagueId||"autre", fixture:o.fixture||null, playersHome:o.playersHome||[], playersAway:o.playersAway||[],
-    mothers:o.mothers, shield:o.shield, tradition:o.tradition, prediction:o.prediction,
+    mothers:o.mothers, shield:o.shield, tradition:o.tradition, shieldLayout:o.shieldLayout||DB.settings.shieldLayout, prediction:o.prediction,
     result:null, evaluated:null, batch:o.batch||null, learningApplied:false};
 }
 document.getElementById("btnSave").addEventListener("click",()=>{
@@ -647,8 +686,8 @@ function renderDay(){
   box.innerHTML=dayMatches.map((m,i)=>`<div class="mdrow">
     <div class="row2"><div><label>Équipe domicile</label><input type="text" list="teamSuggestions" data-dm="home" data-i="${i}" value="${esc(m.home)}" placeholder="Domicile"></div>
     <div><label>Équipe extérieure</label><input type="text" list="teamSuggestions" data-dm="away" data-i="${i}" value="${esc(m.away)}" placeholder="Extérieur"></div></div>
-    <div class="small">${m.competition?esc(m.competition)+" · ":""}${scheduleTimeLabel(m)?"Heure "+esc(scheduleTimeLabel(m))+" · ":""}${m.status?esc(m.status)+" · ":""}${m.fixture?"Calendrier relié à la source · ":""}${m.mothers?"Mères : "+m.mothers.map(x=>esc(F(x).name)).join(", "):"Mères non tirées"}</div>
-    <div class="btnrow"><button type="button" class="btn btn-gold" data-cast="${i}">🎲 Tirer les 4 mères</button>
+    <div class="small">${m.competition?esc(m.competition)+" · ":""}${scheduleTimeLabel(m)?"Heure "+esc(scheduleTimeLabel(m))+" · ":""}${m.status?esc(m.status)+" · ":""}${m.fixture?"Calendrier relié à la source · ":""}${m.mothers?"Figures de départ : "+m.mothers.map(x=>esc(F(x).name)).join(", "):"Figures non tirées"}</div>
+    <div class="btnrow"><button type="button" class="btn btn-gold" data-cast="${i}">🎲 Tirer les 4 figures</button>
     <button type="button" class="btn btn-ghost" data-delday="${i}">Retirer</button></div></div>`).join("");
   box.querySelectorAll("[data-dm]").forEach(inp=>inp.addEventListener("input",()=>{
     const m=dayMatches[+inp.dataset.i]; m[inp.dataset.dm]=inp.value; m.fixture=null;m.manual=true;m.fromSchedule=false;
@@ -663,12 +702,12 @@ document.getElementById("btnSaveDay").addEventListener("click",()=>{
   const date=document.getElementById("dayDate").value||localDateISO(), batch="Journée du "+date; let added=0;
   dayMatches.forEach(m=>{
     if(!m.mothers||!m.home.trim()||!m.away.trim())return;
-    const sh=buildShield(m.mothers), pred=applyLearning(predict(sh,DB.settings.tradition,[],[]),sh), league=LEAGUE(m.leagueId||document.getElementById("dayLeague").value);
+    const sh=buildCurrentShield(m.mothers), pred=applyLearning(predict(sh,DB.settings.tradition,[],[]),sh), league=LEAGUE(m.leagueId||document.getElementById("dayLeague").value);
     DB.matches.unshift(makeRecord({date,home:m.home.trim(),away:m.away.trim(),competition:m.competition||league.name,leagueId:m.leagueId||league.id,fixture:m.fixture||null,
       mothers:m.mothers,shield:JSON.parse(JSON.stringify(sh)),tradition:DB.settings.tradition,prediction:JSON.parse(JSON.stringify(pred)),batch}));
     added++;
   });
-  if(!added){ alert("Vérifie que chaque match a deux équipes et que ses 4 mères sont tirées."); return; }
+  if(!added){ alert("Vérifie que chaque match a deux équipes et que ses 4 figures de départ sont tirées."); return; }
   saveDB(); renderHistory(); renderStats(); alert(added+" match(s) de la journée enregistrés ✓");
 });
 document.getElementById("tabSingle").addEventListener("click",()=>{document.getElementById("tabSingle").classList.add("on");document.getElementById("tabDay").classList.remove("on");document.getElementById("sec-single").classList.remove("hidden");document.getElementById("sec-day").classList.add("hidden");updateTeamSuggestions(document.getElementById("leagueSel").value);});
