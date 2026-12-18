@@ -163,6 +163,14 @@
         <div><label>Ligue / compétition</label><select id="leagueSel"></select></div>
         <div><label>Date du match</label><input type="date" id="matchDate"></div>
       </div>
+      <div class="row2">
+        <div><label for="singleFixtureSel">Matchs de cette date — choisir pour remplir les équipes</label>
+          <select id="singleFixtureSel" aria-describedby="singleFixtureStatus"><option value="">Choisis une ligue et une date</option></select></div>
+        <div class="btnrow" style="align-items:flex-end;margin-top:0;">
+          <button type="button" class="btn btn-ghost" id="btnLoadSingleFixtures">↻ Actualiser les matchs</button>
+        </div>
+      </div>
+      <p class="small" id="singleFixtureStatus" aria-live="polite">Les matchs se chargent automatiquement après le choix de la ligue ou de la date. Tu peux aussi saisir les équipes manuellement.</p>
       <label>Nom de compétition personnalisé (facultatif)</label><input type="text" id="competition" placeholder="Laisser vide pour reprendre la ligue choisie">
       <p class="small">Les équipes suggérées sont indicatives : tu peux toujours saisir n’importe quel nom.</p>
       <div class="row2">
@@ -187,7 +195,7 @@
         <div><label>Ligue à charger</label><select id="dayLeague"></select></div>
       </div>
       <div class="btnrow">
-        <button class="btn btn-primary" id="btnLoadLeagueMatches">⬇ Charger les matchs de cette ligue</button>
+        <button class="btn btn-primary" id="btnLoadLeagueMatches">↻ Actualiser les matchs</button>
         <span class="small" id="dayLoadStatus" aria-live="polite"></span>
       </div>
       <div id="dayRows"></div>
@@ -196,7 +204,7 @@
         <button class="btn btn-gold" id="btnRandomDay">🎲 Tirer les mères de tous</button>
         <button class="btn btn-primary" id="btnSaveDay">💾 Générer et enregistrer</button>
       </div>
-      <p class="small">Le calendrier est chargé depuis le fournisseur configuré, si sa couverture le permet. Sinon, ajoute les matchs à la main. Chaque rencontre reçoit son propre tirage Latourou.</p>
+      <p class="small">Les matchs se chargent automatiquement après le choix de la date ou de la ligue ; utilise « Actualiser » si nécessaire. La couverture dépend du fournisseur. Tu peux toujours ajouter un match manuellement ; chaque rencontre reçoit son propre tirage Latourou.</p>
     </section>
 
     <!-- BOUCLIER / MAISONS -->
@@ -223,7 +231,7 @@
       <details><summary>Les 16 maisons numérotées</summary>
         <p class="small">Maisons 1-4 = Mères (le consultant/domicile, les gains, l'entourage, le foyer) ; 5-8 = Filles (jeunes, maladie, adversaire, extérieur) ; 9-12 = Nièces (voyages, service, espoirs, obstacles) ; 13-14 = Témoins (domicile / extérieur) ; 15 = Juge (conclusion) ; 16 = Réconciliateur (confirmation). Chaque maison influence un aspect du match selon la tradition choisie.</p></details>
       <details><summary>Ligues, calendriers et récupération des événements</summary>
-        <p class="small">Choisis une ligue dans le match ou le mode « Journée » : l'application peut charger les rencontres d'une date, puis relier chaque prédiction au bon identifiant de match. Les calendriers disponibles dépendent de la couverture du fournisseur. API-Football fournit les chronologies (buts, cartons jaunes/rouges, remplacements, VAR) et les statistiques de corners lorsqu'elles existent. football-data.org peut fournir buts, cartons et changements selon l'accès du compte. TheSportsDB sert de secours, mais sa couverture détaillée est variable. Les clés API sont facultatives et restent dans ce navigateur. Si une donnée manque, corrige le résultat manuellement.</p></details>
+        <p class="small">Dans « Match unique », choisir une ligue et une date charge les rencontres ; sélectionner un match remplit automatiquement les équipes et conserve son identifiant pour les résultats. Dans « Journée », les matchs se chargent automatiquement après le choix de la ligue et de la date. Les calendriers disponibles dépendent de la couverture du fournisseur. API-Football fournit les chronologies (buts, cartons jaunes/rouges, remplacements, VAR) et les statistiques de corners lorsqu'elles existent. football-data.org peut fournir buts, cartons et changements selon l'accès du compte. TheSportsDB sert de secours, mais sa couverture détaillée est variable. Les clés API sont facultatives et restent dans ce navigateur. Si une donnée manque, corrige le résultat manuellement.</p></details>
       <details><summary>Maisons utilisées pour estimer les corners</summary>
         <p class="small">La prévision n'est pas fondée sur une seule figure : elle combine des positions distinctes selon la tradition. Le Latourou prend en compte la mobilité (M9), les espoirs/pression (M11), les gains et les occasions (M2/M5) pour le domicile, et les maisons de l'adversaire (M7/M12) pour l'extérieur. Les maisons réellement utilisées sont rappelées sous chaque prévision.</p></details>
       <details><summary>L'auto-entraînement</summary>
@@ -260,7 +268,7 @@
 </div>
 </main>
 
-<footer>Géomancie Foot · Latourou — Sedjo, Adama, Allahoutaala, Moussa, Malidjou, Lomara, Badra, Zoumana, Aliba, Inza, Taliki, Laoussine, Almangossi, Massa Solo, Nouhou, Garia. Données et apprentissage stockés localement. Résultats fournis, selon disponibilité, par API-Sports, football-data.org ou TheSportsDB. Football by the Football-Data.org API.</footer>
+<footer>Géomancie Foot · Latourou — Sedjo, Adama, Allahoutaala, Moussa, Malidjou, Lomara, Badra, Zoumana, Aliba, Inza, Taliki, Laoussine, Almangossi, Massa Solo, Nouhou, Garia. Données et apprentissage stockés localement. Résultats fournis, selon disponibilité, par API-Sports ou TheSportsDB. Football data provided by the Football-Data.org API.</footer>
 
 <script>
 "use strict";
@@ -496,6 +504,7 @@ function figHTML(i, big){ const f=F(i); return `<div class="fig${big?" big":""}"
 function showLatin(){ return DB.settings.showLatin; }
 
 let selMothers=[null,null,null,null], currentShield=null, currentPred=null;
+let singleFixtureMatches=[], selectedSingleFixture=null, singleScheduleRequest=0;
 function renderPicker(){
   const box=document.getElementById("mothersPicker");
   box.innerHTML=[0,1,2,3].map(m=>`<div class="mother"><div class="mlabel"><span>Mère ${m+1} · Maison ${m+1}</span><span class="msel" id="msel${m}">${selMothers[m]===null?"— choisis —":F(selMothers[m]).name}</span></div>
@@ -579,10 +588,15 @@ function castInto(box, done){
 document.getElementById("btnRandom").addEventListener("click",()=>{ const a=document.getElementById("castArea"); a.classList.remove("hidden");
   castInto(document.getElementById("castBox"), m=>{ selMothers=m; renderPicker(); maybeGenerate(); setTimeout(()=>a.classList.add("hidden"),600); }); });
 document.getElementById("btnClearMothers").addEventListener("click",()=>{ selMothers=[null,null,null,null]; renderPicker(); maybeGenerate(); });
-["homeTeam","awayTeam"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{if(currentPred)renderPred();}));
+["homeTeam","awayTeam"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{
+  if(selectedSingleFixture){selectedSingleFixture=null;document.getElementById("singleFixtureSel").value="";document.getElementById("singleFixtureStatus").textContent="Équipes modifiées manuellement ; le lien avec le match du calendrier a été retiré.";}
+  if(currentPred)renderPred();
+}));
 ["playersHome","playersAway"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{if(currentShield)maybeGenerate();}));
-document.getElementById("leagueSel").addEventListener("change",e=>{DB.settings.leagueId=e.target.value;DB.settings.dayLeagueId=e.target.value;document.getElementById("dayLeague").value=e.target.value;updateTeamSuggestions(e.target.value);saveDB();});
-document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();});
+document.getElementById("leagueSel").addEventListener("change",e=>{DB.settings.leagueId=e.target.value;DB.settings.dayLeagueId=e.target.value;document.getElementById("dayLeague").value=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadSingleFixtures({criteriaChanged:true});});
+document.getElementById("matchDate").addEventListener("change",()=>loadSingleFixtures({criteriaChanged:true}));
+document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadDayFixtures();});
+document.getElementById("dayDate").addEventListener("change",()=>loadDayFixtures());
 document.getElementById("traditionSel").addEventListener("change",e=>{DB.settings.tradition=e.target.value;saveDB();maybeGenerate();});
 document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.showLatin=e.target.checked;saveDB();if(currentShield)renderShield();});
 
@@ -600,6 +614,7 @@ document.getElementById("btnSave").addEventListener("click",()=>{
   const rec=makeRecord({date:document.getElementById("matchDate").value||localDateISO(),
     home,away,
     competition:document.getElementById("competition").value.trim()||league.name, leagueId,
+    fixture:selectedSingleFixture?selectedSingleFixture.fixture:null,
     playersHome:players("playersHome"), playersAway:players("playersAway"), mothers:[...selMothers],
     shield:JSON.parse(JSON.stringify(currentShield)), tradition:DB.settings.tradition, prediction:JSON.parse(JSON.stringify(currentPred))});
   DB.matches.unshift(rec); saveDB(); renderHistory(); renderStats();
@@ -613,17 +628,17 @@ function renderDay(){
   box.innerHTML=dayMatches.map((m,i)=>`<div class="mdrow">
     <div class="row2"><div><label>Équipe domicile</label><input type="text" list="teamSuggestions" data-dm="home" data-i="${i}" value="${esc(m.home)}" placeholder="Domicile"></div>
     <div><label>Équipe extérieure</label><input type="text" list="teamSuggestions" data-dm="away" data-i="${i}" value="${esc(m.away)}" placeholder="Extérieur"></div></div>
-    <div class="small">${m.competition?esc(m.competition)+" · ":""}${m.kickoff?esc(m.kickoff.slice(11,16))+" UTC · ":""}${m.status?esc(m.status)+" · ":""}${m.fixture?"Calendrier relié à la source · ":""}${m.mothers?"Mères : "+m.mothers.map(x=>esc(F(x).name)).join(", "):"Mères non tirées"}</div>
+    <div class="small">${m.competition?esc(m.competition)+" · ":""}${scheduleTimeLabel(m)?"Heure "+esc(scheduleTimeLabel(m))+" · ":""}${m.status?esc(m.status)+" · ":""}${m.fixture?"Calendrier relié à la source · ":""}${m.mothers?"Mères : "+m.mothers.map(x=>esc(F(x).name)).join(", "):"Mères non tirées"}</div>
     <div class="btnrow"><button type="button" class="btn btn-gold" data-cast="${i}">🎲 Tirer les 4 mères</button>
     <button type="button" class="btn btn-ghost" data-delday="${i}">Retirer</button></div></div>`).join("");
   box.querySelectorAll("[data-dm]").forEach(inp=>inp.addEventListener("input",()=>{
-    const m=dayMatches[+inp.dataset.i]; m[inp.dataset.dm]=inp.value; m.fixture=null;
+    const m=dayMatches[+inp.dataset.i]; m[inp.dataset.dm]=inp.value; m.fixture=null;m.manual=true;m.fromSchedule=false;
   }));
   box.querySelectorAll("[data-cast]").forEach(b=>b.addEventListener("click",()=>{ const i=+b.dataset.cast;
     const tmp=document.createElement("div"); castInto(tmp, m=>{ dayMatches[i].mothers=m; renderDay(); }); }));
   box.querySelectorAll("[data-delday]").forEach(b=>b.addEventListener("click",()=>{ dayMatches.splice(+b.dataset.delday,1); renderDay(); }));
 }
-document.getElementById("btnAddMatch").addEventListener("click",()=>{ dayMatches.push({home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}); renderDay(); });
+document.getElementById("btnAddMatch").addEventListener("click",()=>{ dayMatches.push({home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value,manual:true}); renderDay(); });
 document.getElementById("btnRandomDay").addEventListener("click",()=>{ dayMatches.forEach(m=>{ m.mothers=[0,1,2,3].map(()=>Math.floor(Math.random()*16)); }); renderDay(); });
 document.getElementById("btnSaveDay").addEventListener("click",()=>{
   const date=document.getElementById("dayDate").value||localDateISO(), batch="Journée du "+date; let added=0;
@@ -638,7 +653,7 @@ document.getElementById("btnSaveDay").addEventListener("click",()=>{
   saveDB(); renderHistory(); renderStats(); alert(added+" match(s) de la journée enregistrés ✓");
 });
 document.getElementById("tabSingle").addEventListener("click",()=>{document.getElementById("tabSingle").classList.add("on");document.getElementById("tabDay").classList.remove("on");document.getElementById("sec-single").classList.remove("hidden");document.getElementById("sec-day").classList.add("hidden");updateTeamSuggestions(document.getElementById("leagueSel").value);});
-document.getElementById("tabDay").addEventListener("click",()=>{document.getElementById("tabDay").classList.add("on");document.getElementById("tabSingle").classList.remove("on");document.getElementById("sec-day").classList.remove("hidden");document.getElementById("sec-single").classList.add("hidden");updateTeamSuggestions(document.getElementById("dayLeague").value);if(!dayMatches.length){dayMatches=[{home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}];renderDay();}});
+document.getElementById("tabDay").addEventListener("click",()=>{document.getElementById("tabDay").classList.add("on");document.getElementById("tabSingle").classList.remove("on");document.getElementById("sec-day").classList.remove("hidden");document.getElementById("sec-single").classList.add("hidden");updateTeamSuggestions(document.getElementById("dayLeague").value);if(!dayMatches.length){dayMatches=[{home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}];renderDay();}loadDayFixtures();});
 
 /* ================= ÉVALUATION & APPRENTISSAGE ================= */
 function outcome(hg,ag){ return hg>ag?"home":hg<ag?"away":"draw"; }
@@ -1088,21 +1103,92 @@ async function fetchLeagueSchedule(date,leagueId){
   }
   return {matches:[],source:null,errors};
 }
-document.getElementById("btnLoadLeagueMatches").addEventListener("click",async()=>{
-  const btn=document.getElementById("btnLoadLeagueMatches"),status=document.getElementById("dayLoadStatus");
-  const date=document.getElementById("dayDate").value||localDateISO(),leagueId=document.getElementById("dayLeague").value;
-  btn.disabled=true;status.textContent="Recherche du calendrier…";
+function scheduleTimeLabel(match){
+  const raw=String(match.kickoff||"");if(!raw)return "";
+  if(raw.includes("T")){const d=new Date(raw);if(Number.isFinite(d.getTime()))return d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});}
+  return raw.slice(0,5);
+}
+function sameScheduledFixture(a,b){
+  if(!a||!b)return false;
+  const af=a.fixture,bf=b.fixture;
+  if(af&&bf&&af.id!=null&&bf.id!=null)return af.provider===bf.provider&&String(af.id)===String(bf.id);
+  return norm(a.home)===norm(b.home)&&norm(a.away)===norm(b.away);
+}
+async function loadSingleFixtures({criteriaChanged=false}={}){
+  const select=document.getElementById("singleFixtureSel"),status=document.getElementById("singleFixtureStatus"),button=document.getElementById("btnLoadSingleFixtures");
+  if(criteriaChanged&&selectedSingleFixture){
+    const old=selectedSingleFixture;
+    if(document.getElementById("homeTeam").value===old.home)document.getElementById("homeTeam").value="";
+    if(document.getElementById("awayTeam").value===old.away)document.getElementById("awayTeam").value="";
+    if(document.getElementById("competition").value===old.competition)document.getElementById("competition").value="";
+    selectedSingleFixture=null;select.value="";
+    if(currentPred)renderPred();
+  }
+  const previous=selectedSingleFixture,requestId=++singleScheduleRequest;
+  const date=document.getElementById("matchDate").value||localDateISO(),leagueId=document.getElementById("leagueSel").value;
+  singleFixtureMatches=[];select.disabled=true;button.disabled=true;
+  select.innerHTML='<option value="">Chargement des matchs…</option>';
+  status.textContent=`Recherche des matchs du ${date}…`;
   try{
     const found=await fetchLeagueSchedule(date,leagueId);
-    if(!found.matches.length){status.textContent="Aucun match trouvé. Vérifie la date, la couverture de la source ou ajoute les matchs manuellement.";if(found.errors.length)logFetch(found.errors.join("\n"));return;}
-    const kept=dayMatches.filter(m=>m.home&&m.home.trim()&&m.away&&m.away.trim());
-    const keys=new Set(kept.map(m=>norm(m.home)+"|"+norm(m.away)));
-    found.matches.forEach(m=>{const k=norm(m.home)+"|"+norm(m.away);if(!keys.has(k)){kept.push({...m,mothers:null});keys.add(k);}});
+    if(requestId!==singleScheduleRequest)return;
+    singleFixtureMatches=found.matches||[];
+    if(!singleFixtureMatches.length){
+      select.innerHTML='<option value="">Aucun match trouvé pour cette date et cette ligue</option>';
+      status.textContent="Aucun match trouvé. Vérifie la couverture du fournisseur ou saisis les équipes manuellement.";
+      selectedSingleFixture=null;return;
+    }
+    const baseName=LEAGUE(leagueId).name;
+    select.innerHTML='<option value="">Choisir un match — '+singleFixtureMatches.length+' disponible(s)</option>'+singleFixtureMatches.map((m,i)=>{
+      const parts=[`${m.home} — ${m.away}`],time=scheduleTimeLabel(m);
+      if(time)parts.push(time);
+      if(m.competition&&m.competition!==baseName)parts.push(m.competition);
+      if(m.status&&m.status!=="NS")parts.push(m.status);
+      return `<option value="${i}">${esc(parts.join(" · "))}</option>`;
+    }).join("");
+    const keepIndex=previous?singleFixtureMatches.findIndex(m=>sameScheduledFixture(previous,m)):-1;
+    if(keepIndex>=0){select.value=String(keepIndex);selectedSingleFixture=singleFixtureMatches[keepIndex];status.textContent=`Calendrier actualisé : ${singleFixtureMatches.length} match(s) chargé(s) via ${PROVIDER_LABEL[found.source]||found.source}.`}
+    else if(previous){selectedSingleFixture=null;status.textContent="Le match choisi n’est plus dans ce calendrier ; les équipes restent modifiables manuellement.";}
+    else status.textContent=`${singleFixtureMatches.length} match(s) chargé(s) via ${PROVIDER_LABEL[found.source]||found.source}. Choisis-en un pour remplir les équipes.`;
+  }catch(e){
+    if(requestId!==singleScheduleRequest)return;
+    select.innerHTML='<option value="">Calendrier indisponible</option>';
+    status.textContent=`Impossible de charger le calendrier : ${e.message}. Tu peux saisir les équipes manuellement.`;
+    selectedSingleFixture=null;
+  }finally{
+    if(requestId===singleScheduleRequest){select.disabled=false;button.disabled=false;}
+  }
+}
+document.getElementById("btnLoadSingleFixtures").addEventListener("click",()=>loadSingleFixtures());
+document.getElementById("singleFixtureSel").addEventListener("change",e=>{
+  if(e.target.value===""){selectedSingleFixture=null;return;}
+  const match=singleFixtureMatches[Number(e.target.value)];if(!match)return;
+  selectedSingleFixture=match;
+  document.getElementById("homeTeam").value=match.home;
+  document.getElementById("awayTeam").value=match.away;
+  if(match.date)document.getElementById("matchDate").value=match.date;
+  document.getElementById("competition").value=match.competition||LEAGUE(document.getElementById("leagueSel").value).name;
+  document.getElementById("singleFixtureStatus").textContent=`${match.home} — ${match.away} sélectionné ; les champs domicile et extérieur sont remplis.`;
+  if(currentPred)renderPred();
+});
+let dayScheduleRequest=0;
+async function loadDayFixtures(){
+  const btn=document.getElementById("btnLoadLeagueMatches"),status=document.getElementById("dayLoadStatus");
+  const date=document.getElementById("dayDate").value||localDateISO(),leagueId=document.getElementById("dayLeague").value,requestId=++dayScheduleRequest;
+  const manual=dayMatches.filter(m=>m.manual===true);
+  btn.disabled=true;status.textContent=`Recherche des matchs du ${date}…`;
+  try{
+    const found=await fetchLeagueSchedule(date,leagueId);
+    if(requestId!==dayScheduleRequest)return;
+    if(!found.matches.length){dayMatches=manual;renderDay();status.textContent="Aucun match trouvé. Vérifie la couverture du fournisseur ou ajoute les matchs manuellement.";return;}
+    const kept=[...manual],keys=new Set(kept.filter(m=>m.home&&m.home.trim()&&m.away&&m.away.trim()).map(m=>norm(m.home)+"|"+norm(m.away)));
+    found.matches.forEach(m=>{const k=norm(m.home)+"|"+norm(m.away);if(!keys.has(k)){kept.push({...m,mothers:null,fromSchedule:true});keys.add(k);}});
     dayMatches=kept;renderDay();
     status.textContent=`${found.matches.length} match(s) trouvés via ${PROVIDER_LABEL[found.source]||found.source}; ${dayMatches.length} dans la liste.`;
-  }catch(e){status.textContent="Échec du chargement : "+e.message;}
-  finally{btn.disabled=false;}
-});
+  }catch(e){if(requestId!==dayScheduleRequest)return;dayMatches=manual;renderDay();status.textContent="Échec du chargement : "+e.message+". Ajoute les matchs manuellement.";}
+  finally{if(requestId===dayScheduleRequest)btn.disabled=false;}
+}
+document.getElementById("btnLoadLeagueMatches").addEventListener("click",()=>loadDayFixtures());
 document.getElementById("btnFetchAll").addEventListener("click",async()=>{
   const pending=DB.matches.filter(m=>!m.result),btn=document.getElementById("btnFetchAll");
   if(!pending.length){logFetch("Aucun résultat en attente.");return;}
@@ -1118,9 +1204,9 @@ document.getElementById("btnFetchAll").addEventListener("click",async()=>{
     logFetch("Terminé.");
   }finally{btn.disabled=false;}
 });
-document.getElementById("providerSel").addEventListener("change",e=>{DB.settings.provider=e.target.value;saveDB();});
-document.getElementById("apiKey").addEventListener("change",e=>{DB.settings.apiKey=e.target.value.trim();saveDB();});
-document.getElementById("apiFootballKey").addEventListener("change",e=>{DB.settings.apiFootballKey=e.target.value.trim();saveDB();});
+document.getElementById("providerSel").addEventListener("change",e=>{DB.settings.provider=e.target.value;saveDB();loadSingleFixtures();});
+document.getElementById("apiKey").addEventListener("change",e=>{DB.settings.apiKey=e.target.value.trim();saveDB();loadSingleFixtures();});
+document.getElementById("apiFootballKey").addEventListener("change",e=>{DB.settings.apiFootballKey=e.target.value.trim();saveDB();loadSingleFixtures();});
 
 /* ================= EXPORT / IMPORT / RESET ================= */
 function importDatabase(d){
@@ -1154,7 +1240,7 @@ document.getElementById("btnReset").addEventListener("click",()=>{if(!confirm("T
 /* ================= INIT ================= */
 fillLeagueSelectors();syncSettingsUI();rebuildEventLearningFromHistory();
 document.getElementById("matchDate").value=localDateISO();document.getElementById("dayDate").value=localDateISO();
-renderPicker();renderHistory();renderStats();
+renderPicker();renderHistory();renderStats();loadSingleFixtures();
 </script>
 </body>
 </html>

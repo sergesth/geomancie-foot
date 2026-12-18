@@ -2,6 +2,8 @@
 
 Application web autonome de prédiction ludique par géomancie africaine Latourou. Elle est composée d'un seul fichier HTML, sans compilation, serveur applicatif, base de données, framework ni dépendance externe.
 
+Dans **Match unique**, les rencontres de la ligue et de la date choisies sont chargées automatiquement. Sélectionner une rencontre remplit les champs domicile/extérieur et conserve l'identifiant du match pour retrouver plus facilement son résultat. En **Journée**, le calendrier se recharge automatiquement après le choix de la ligue ou de la date.
+
 ## Publier gratuitement sur GitHub Pages
 
 GitHub Pages héberge gratuitement les sites des dépôts publics avec le plan GitHub Free. Pour un dépôt nommé `geomancie-foot`, l'adresse sera :
@@ -16,6 +18,10 @@ https://VOTRE-PSEUDO.github.io/geomancie-foot/
 4. Dans le dépôt, ouvrez **Settings → Pages**.
 5. Dans **Build and deployment**, choisissez **Deploy from a branch**, sélectionnez `main` et le dossier `/(root)`, puis cliquez **Save**.
 6. Attendez la publication, puis cliquez sur **Visit site** dans la page Pages. La première publication peut prendre quelques minutes.
+
+### Mettre à jour une version publiée
+
+Sur la page **Code** du dépôt, utilisez **Add file → Upload files** et téléversez le nouveau `index.html` depuis le paquet décompressé, à la racine. Le fichier existant sera remplacé ; cliquez **Commit changes** sur `main`. GitHub Pages republiera le site automatiquement.
 
 La page publiée sera publique. Le code source du dépôt sera également public.
 
