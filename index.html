@@ -389,7 +389,8 @@ const LEAGUES = [
   {id:"ligapt", name:"Primeira Liga (Portugal)", country:"Portugal", fd:"PPL", af:94, ts:4344, teams:["SL Benfica","FC Porto","Sporting CP","SC Braga","Vitória SC","Casa Pia AC","FC Arouca","FC Famalicão","Gil Vicente FC","Moreirense FC"]},
   {id:"autre", name:"Autre / personnalisée", country:"", fd:null, af:null, ts:null, teams:[]}
 ];
-const LEAGUE = id => LEAGUES.find(l=>l.id===id) || LEAGUES[LEAGUES.length-1];
+const DYNAMIC_DATE_LEAGUES=new Map();
+const LEAGUE = id => LEAGUES.find(l=>l.id===id) || DYNAMIC_DATE_LEAGUES.get(id) || LEAGUES[LEAGUES.length-1];
 const SEASON_START_MONTH={civ:8,pl:8,champ:8,l1:8,liga:8,seriea:8,bundes:8,ucl:7,uel:7,uecl:7,worldcup:1,afcon:1,brazil:1,mls:1,saudi:8,morocco:8,southafrica:8,egypt:8,caf:8,ered:8,ligapt:8,autre:7};
 function seasonForLeague(date,leagueId){const d=new Date((date||localDateISO())+"T12:00:00Z"),y=d.getUTCFullYear(),m=d.getUTCMonth()+1;return m>=(SEASON_START_MONTH[leagueId]||7)?y:y-1;}
 
@@ -1068,7 +1069,12 @@ function footballDataScheduleItem(m,leagueId){
 async function fetchFootballDataSchedule(date,leagueId){
   const q=new URLSearchParams({date}),league=LEAGUE(leagueId); if(league.fd)q.set("competitions",league.fd);
   const d=await footballDataGet("matches?"+q.toString(),90000);
-  return (d.matches||[]).map(m=>footballDataScheduleItem(m,leagueId)).filter(m=>m.home&&m.away);
+  let matches=d.matches||[];
+  if(!league.fd&&leagueId!=="autre"){
+    const target=norm(league.name||"");
+    matches=matches.filter(m=>{const name=norm(m.competition&&m.competition.name||"");return !!name&&!!target&&(name===target||name.includes(target)||target.includes(name));});
+  }
+  return matches.map(m=>footballDataScheduleItem(m,leagueId)).filter(m=>m.home&&m.away);
 }
 
 /* TheSportsDB : solution de secours ; la chronologie/stats existent mais la couverture gratuite varie selon les ligues */
@@ -1217,21 +1223,50 @@ function knownTheSportsDbLeagueId(event){
   }
   return null;
 }
+function registerDynamicDateLeague(match){
+  const name=String(match.leagueName||"").trim(),country=String(match.country||"").trim();
+  if(!name||!match.source)return null;
+  const nameKey=norm(name),countryKey=norm(country);
+  let matches=[...DYNAMIC_DATE_LEAGUES.values()].filter(l=>norm(l.name)===nameKey&&(!countryKey||norm(l.country)===countryKey));
+  let league=matches.length===1?matches[0]:null;
+  const field={"api-football":"af","football-data":"fd","thesportsdb":"ts"}[match.source];
+  if(!league){
+    const sourceId=String(match.sourceId||hashStr(nameKey+"|"+countryKey)).replace(/[^a-z0-9_-]/gi,"-");
+    const id=`dyn-${match.source}-${sourceId}`;
+    league=DYNAMIC_DATE_LEAGUES.get(id)||{id,name,country,fd:null,af:null,ts:null,teams:[]};
+  }
+  if(field&&match.sourceId)league[field]=match.sourceId;
+  if(!league.country&&country)league.country=country;
+  DYNAMIC_DATE_LEAGUES.set(league.id,league);
+  return league.id;
+}
 async function fetchDateLeagueItems(date,source){
   if(source==="api-football"){
     const q=new URLSearchParams({date});
     const d=await apiFootballGet("fixtures?"+q.toString(),90000);
-    return (d.response||[]).map(f=>({leagueId:knownApiFootballLeagueId(f,date),home:f.teams&&f.teams.home&&f.teams.home.name||"",away:f.teams&&f.teams.away&&f.teams.away.name||""})).filter(m=>m.home&&m.away);
+    return (d.response||[]).map(f=>({
+      leagueId:knownApiFootballLeagueId(f,date),source,sourceId:f.league&&f.league.id,
+      leagueName:f.league&&f.league.name||"",country:f.league&&f.league.country||"",
+      home:f.teams&&f.teams.home&&f.teams.home.name||"",away:f.teams&&f.teams.away&&f.teams.away.name||""
+    })).filter(m=>m.home&&m.away);
   }
   if(source==="football-data"){
     const q=new URLSearchParams({date});
     const d=await footballDataGet("matches?"+q.toString(),90000);
-    return (d.matches||[]).map(m=>({leagueId:knownFootballDataLeagueId(m),home:m.homeTeam&&m.homeTeam.name||"",away:m.awayTeam&&m.awayTeam.name||""})).filter(m=>m.home&&m.away);
+    return (d.matches||[]).map(m=>({
+      leagueId:knownFootballDataLeagueId(m),source,sourceId:m.competition&&m.competition.code,
+      leagueName:m.competition&&m.competition.name||"",country:m.area&&m.area.name||"",
+      home:m.homeTeam&&m.homeTeam.name||"",away:m.awayTeam&&m.awayTeam.name||""
+    })).filter(m=>m.home&&m.away);
   }
   if(source==="thesportsdb"){
     const q=new URLSearchParams({d:date,s:"Soccer"});
     const d=await tsGet("eventsday.php?"+q.toString(),90000);
-    return (d.events||[]).map(e=>({leagueId:knownTheSportsDbLeagueId(e),home:e.strHomeTeam||"",away:e.strAwayTeam||""})).filter(m=>m.home&&m.away);
+    return (d.events||[]).map(e=>({
+      leagueId:knownTheSportsDbLeagueId(e),source,sourceId:e.idLeague,
+      leagueName:e.strLeague||"",country:e.strCountry||"",
+      home:e.strHomeTeam||"",away:e.strAwayTeam||""
+    })).filter(m=>m.home&&m.away);
   }
   throw new Error("Fournisseur de calendrier inconnu");
 }
@@ -1248,12 +1283,14 @@ async function getDateLeagueAvailability(date){
     const good=results.filter(r=>r.ok),errors=results.filter(r=>!r.ok).map(r=>`${PROVIDER_LABEL[r.source]||r.source}: ${r.error}`);
     const matchKeys=new Map();
     good.forEach(result=>result.items.forEach(match=>{
-      if(!match.leagueId||match.leagueId==="autre")return;
-      if(!matchKeys.has(match.leagueId))matchKeys.set(match.leagueId,new Set());
-      matchKeys.get(match.leagueId).add(norm(match.home)+"|"+norm(match.away));
+      const leagueId=match.leagueId||registerDynamicDateLeague(match);
+      if(!leagueId||leagueId==="autre")return;
+      if(!matchKeys.has(leagueId))matchKeys.set(leagueId,new Set());
+      matchKeys.get(leagueId).add(norm(match.home)+"|"+norm(match.away));
     }));
     const rows=LEAGUES.filter(l=>l.id!=="autre"&&matchKeys.has(l.id)).map(l=>({id:l.id,name:l.name,count:matchKeys.get(l.id).size}));
-    return {ok:good.length>0,rows,errors,sources:good.map(r=>r.source)};
+    const dynamicRows=[...DYNAMIC_DATE_LEAGUES.values()].filter(l=>matchKeys.has(l.id)).map(l=>({id:l.id,name:l.name,count:matchKeys.get(l.id).size})).sort((a,b)=>a.name.localeCompare(b.name));
+    return {ok:good.length>0,rows:[...rows,...dynamicRows],errors,sources:good.map(r=>r.source)};
   })();
   DATE_LEAGUE_AVAILABILITY_CACHE.set(cacheKey,{promise});
   const result=await promise;
@@ -1262,7 +1299,7 @@ async function getDateLeagueAvailability(date){
 }
 function leagueAvailabilityText(result,date){
   if(!result.ok)return `Impossible de vérifier les calendriers pour le ${date}. La liste complète reste affichée ; vérifie le fournisseur, la connexion ou la clé API.`;
-  if(!result.rows.length)return `Aucune ligue reconnue n'a de match pour le ${date}. « Autre / personnalisée » reste disponible pour une saisie manuelle.${result.errors.length?" Vérification partielle : "+result.errors.join(" · "):""}`;
+  if(!result.rows.length)return `Aucune compétition avec match n'a été détectée pour le ${date}. « Autre / personnalisée » reste disponible pour une saisie manuelle.${result.errors.length?" Vérification partielle : "+result.errors.join(" · "):""}`;
   const partial=result.errors.length?" Vérification partielle : "+result.errors.join(" · "):"";
   return `${result.rows.length} ligue(s) avec au moins un match pour le ${date}.${partial}`;
 }
