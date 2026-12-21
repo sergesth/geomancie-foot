@@ -31,7 +31,7 @@ Le test `schema-contract-regression.js` vérifie statiquement le SQL et l'accord
 
 ## Entraînement partagé (prototype Supabase)
 
-Supabase/PostgreSQL et une fonction Edge serveur sont le prototype d'entraînement partagé. Le projet de développement est actif; la migration et la fonction `shared-training` sont déployées, JWT vérifié, et les tables ont RLS. **Les écritures restent bloquées** (`SHARED_TRAINING_ENABLED=false`) et le client du navigateur reste désactivé (`enabled: false`). Le site GitHub Pages public n'a pas encore reçu les fichiers navigateur récents : aucune donnée locale n'est envoyée depuis ce site pour l'instant. Consultez [`supabase/README.md`](supabase/README.md) pour l'état exact et les étapes restantes.
+Supabase/PostgreSQL et une fonction Edge serveur sont le prototype d'entraînement partagé. Le projet de développement est actif; la migration et la fonction `shared-training` sont déployées, JWT vérifié, et les tables ont RLS. Le site GitHub Pages affiche maintenant la carte partagée, mais le client navigateur y reste désactivé (`enabled: false`) et les écritures sont bloquées (`SHARED_TRAINING_ENABLED=false`). Aucune donnée locale n'est envoyée. Consultez [`supabase/README.md`](supabase/README.md) pour l'état exact et les étapes restantes.
 
 ## Publier gratuitement sur GitHub Pages
 
