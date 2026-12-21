@@ -1,0 +1,6 @@
+project_id = "geomancie-foot"
+
+[functions.shared-training]
+# Keep the platform JWT check enabled. The Edge Function also verifies the
+# Auth token with Supabase Auth and reads the contributor ID from that token.
+verify_jwt = true

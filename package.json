@@ -1,0 +1,13 @@
+{
+  "name": "geomancie-foot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Static Latourou football prediction app with a Supabase shared-training prototype",
+  "scripts": {
+    "test": "npm run test:app && npm run test:shared",
+    "test:app": "node tests/geoboard-regression.js && node tests/league-availability-regression.js && node tests/prediction-data-regression.js",
+    "test:shared": "node supabase/tests/schema-contract-regression.js && node supabase/tests/shared-training-validation.test.mjs && node supabase/tests/shared-model-regression.test.mjs && node supabase/tests/browser-protocol.test.mjs",
+    "check": "node --check supabase/functions/shared-training/model.mjs && node --check supabase/functions/shared-training/validation.mjs && node --check supabase/browser/protocol.mjs && node --check supabase/browser-config.js && node --check supabase/browser/shared-client.js && node --check supabase/tests/schema-contract-regression.js && node --check supabase/tests/shared-model-regression.test.mjs && node --check supabase/tests/shared-training-validation.test.mjs && node --check supabase/tests/browser-protocol.test.mjs",
+    "check:edge": "deno check supabase/functions/shared-training/index.ts"
+  }
+}

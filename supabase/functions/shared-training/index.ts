@@ -6,6 +6,7 @@ import {
   verifiedApiFootballMatch,
   verifiedApiFootballResult
 } from "./validation.mjs";
+import {computeSharedForecast} from "./model.mjs";
 
 const DEFAULT_ALLOWED_ORIGINS = ["https://sergesth.github.io"];
 const MAX_BODY_BYTES = 24 * 1024;
@@ -28,7 +29,7 @@ function makeCorsHeaders(request:Request):CorsHeaders|null {
   const headers:CorsHeaders = {
     "Vary":"Origin",
     "Access-Control-Allow-Methods":"POST, OPTIONS",
-    "Access-Control-Allow-Headers":"authorization, apikey, content-type",
+    "Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-supabase-api-version",
     "Access-Control-Max-Age":"600"
   };
   if (!origin) return headers;
@@ -60,18 +61,43 @@ async function readBody(request:Request):Promise<BodyResult> {
     return {error:"INVALID_JSON"};
   }
 }
+function keyFromJsonMap(name:string):string {
+  try {
+    const parsed=JSON.parse(env(name));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      && typeof parsed.default === "string" ? parsed.default : "";
+  } catch (_) {
+    return "";
+  }
+}
+function publicApiKey():string {
+  return keyFromJsonMap("SUPABASE_PUBLISHABLE_KEYS") || env("SUPABASE_ANON_KEY");
+}
+function sharedWritesEnabled():boolean {
+  return env("SHARED_TRAINING_ENABLED").toLowerCase() === "true";
+}
+type ServiceCredential = {key:string; legacyJwt:boolean};
+function serviceCredential():ServiceCredential {
+  const modern=keyFromJsonMap("SUPABASE_SECRET_KEYS");
+  if (modern) return {key:modern,legacyJwt:false};
+  const legacy=env("SUPABASE_SERVICE_ROLE_KEY");
+  return {key:legacy,legacyJwt:!!legacy};
+}
 function requiredServerConfig():string[] {
-  return ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]
-    .filter(name => !env(name));
+  const missing:string[]=[];
+  if (!env("SUPABASE_URL")) missing.push("SUPABASE_URL");
+  if (!publicApiKey()) missing.push("SUPABASE_PUBLISHABLE_KEYS or SUPABASE_ANON_KEY");
+  if (!serviceCredential().key) missing.push("SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY");
+  return missing;
 }
 async function authenticate(request:Request):Promise<AuthenticatedUser|null> {
   const token = authToken(request);
   const baseUrl = env("SUPABASE_URL").replace(/\/$/, "");
-  const anonKey = env("SUPABASE_ANON_KEY");
-  if (!token || !baseUrl || !anonKey) return null;
+  const apiKey = publicApiKey();
+  if (!token || !baseUrl || !apiKey) return null;
   try {
     const response = await fetch(`${baseUrl}/auth/v1/user`, {
-      headers:{apikey:anonKey, Authorization:`Bearer ${token}`},
+      headers:{apikey:apiKey, Authorization:`Bearer ${token}`},
       signal:AbortSignal.timeout(7000)
     });
     if (!response.ok) return null;
@@ -81,15 +107,19 @@ async function authenticate(request:Request):Promise<AuthenticatedUser|null> {
     return null;
   }
 }
-function restHeaders(service = true):Record<string,string> {
-  const key = service ? env("SUPABASE_SERVICE_ROLE_KEY") : env("SUPABASE_ANON_KEY");
-  return {apikey:key, Authorization:`Bearer ${service?key:""}`, "Content-Type":"application/json", Accept:"application/json"};
+function restHeaders():Record<string,string> {
+  const credential=serviceCredential();
+  const headers:Record<string,string>={apikey:credential.key, "Content-Type":"application/json", Accept:"application/json"};
+  // Legacy service-role keys are JWTs and need the bearer header. New secret
+  // API keys are opaque: Supabase requires them only in `apikey`.
+  if (credential.legacyJwt) headers.Authorization=`Bearer ${credential.key}`;
+  return headers;
 }
 async function serviceRequest(path:string, options:ServiceRequestOptions = {}):Promise<any> {
   const baseUrl = env("SUPABASE_URL").replace(/\/$/, "");
   const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
     ...options,
-    headers:{...restHeaders(true), ...(options.headers || {})},
+    headers:{...restHeaders(), ...(options.headers || {})},
     signal:options.signal || AbortSignal.timeout(9000)
   });
   const text = await response.text();
@@ -111,6 +141,14 @@ async function getConsent(userId:string):Promise<boolean> {
   const query = new URLSearchParams({select:"consent_version", contributor_id:`eq.${userId}`, limit:"1"});
   const rows = await serviceRequest(`contribution_consents?${query.toString()}`, {method:"GET"});
   return Array.isArray(rows) && rows.some(row => row.consent_version === CONSENT_VERSION);
+}
+async function handleConsentStatus(user:AuthenticatedUser, cors:CorsHeaders):Promise<Response> {
+  try {
+    return jsonResponse(200, {ok:true, consented:await getConsent(user.id), consentVersion:CONSENT_VERSION,
+      collectionEnabled:sharedWritesEnabled()}, cors);
+  } catch (_) {
+    return fail(503, "CONSENT_CHECK_UNAVAILABLE", "Consent could not be checked.", cors);
+  }
 }
 async function fetchApiFootballFixture(fixtureId:string):Promise<any> {
   const key = env("API_FOOTBALL_SERVER_KEY");
@@ -146,12 +184,15 @@ function safeDbStatus(error:DbError|null|undefined):number {
 async function handleConsent(body:Record<string,unknown>, user:AuthenticatedUser, cors:CorsHeaders):Promise<Response> {
   const checked = validateConsentRequest(body);
   if (!checked.ok) return fail(400, checked.code, checked.message, cors);
+  if (checked.value.accept && !sharedWritesEnabled()) {
+    return fail(503, "SHARED_TRAINING_DISABLED", "Shared data collection is not enabled for this project.", cors);
+  }
   if (!checked.value.accept) {
     const token = authTokenFromUser(user);
     try {
       const result = await fetch(`${env("SUPABASE_URL").replace(/\/$/, "")}/rest/v1/rpc/delete_my_shared_contributions`, {
         method:"POST",
-        headers:{apikey:env("SUPABASE_ANON_KEY"), Authorization:`Bearer ${token}`, "Content-Type":"application/json"},
+        headers:{apikey:publicApiKey(), Authorization:`Bearer ${token}`, "Content-Type":"application/json"},
         body:"{}",
         signal:AbortSignal.timeout(9000)
       });
@@ -177,6 +218,10 @@ function authTokenFromUser(user:AuthenticatedUser):string { return user.token ||
 async function handleForecast(body:Record<string,unknown>, user:AuthenticatedUser, cors:CorsHeaders):Promise<Response> {
   const checked = validateForecastRequest(body);
   if (!checked.ok) return fail(400, checked.code, checked.message, cors);
+  if (!sharedWritesEnabled()) return fail(503, "SHARED_TRAINING_DISABLED", "Shared data collection is not enabled for this project.", cors);
+  let canonicalForecast:ReturnType<typeof computeSharedForecast>;
+  try { canonicalForecast=computeSharedForecast(checked.value.forecast); }
+  catch (_) { return fail(422, "SHARED_CALCULATION_FAILED", "The server could not reproduce this calculation input.", cors); }
   let hasConsent = false;
   try { hasConsent = await getConsent(user.id); }
   catch (_) { return fail(503, "CONSENT_CHECK_UNAVAILABLE", "Consent could not be checked; no data was sent.", cors); }
@@ -195,7 +240,7 @@ async function handleForecast(body:Record<string,unknown>, user:AuthenticatedUse
     const result = await callRpc("submit_shared_forecast", {
       p_contributor_id:user.id,
       p_match:verified.value,
-      p_forecast:checked.value.forecast,
+      p_forecast:canonicalForecast,
       p_source_fixture_id:checked.value.fixtureId
     });
     if (result?.status === "duplicate") return jsonResponse(409, {ok:false, error:"DUPLICATE_FORECAST", matchId:result.match_id}, cors);
@@ -210,6 +255,7 @@ async function handleForecast(body:Record<string,unknown>, user:AuthenticatedUse
 async function handleResultSync(body:Record<string,unknown>, user:AuthenticatedUser, cors:CorsHeaders):Promise<Response> {
   const checked = validateResultSyncRequest(body);
   if (!checked.ok) return fail(400, checked.code, checked.message, cors);
+  if (!sharedWritesEnabled()) return fail(503, "SHARED_TRAINING_DISABLED", "Shared result collection is not enabled for this project.", cors);
   let hasConsent = false;
   try { hasConsent = await getConsent(user.id); }
   catch (_) { return fail(503, "CONSENT_CHECK_UNAVAILABLE", "Consent could not be checked; no data was sent.", cors); }
@@ -279,6 +325,7 @@ async function handler(request:Request):Promise<Response> {
   if (parsed.error) return fail(400, parsed.error, "Request must be a JSON object.", cors);
   if (!parsed.body) return fail(400, "INVALID_JSON", "Request must be a JSON object.", cors);
   const body = parsed.body;
+  if (body.action === "consent-status" && Object.keys(body).length === 1) return await handleConsentStatus(user, cors);
   if (body.action === "consent") return await handleConsent(body, user, cors);
   if (body.action === "forecast") return await handleForecast(body, user, cors);
   if (body.action === "sync-result") return await handleResultSync(body, user, cors);

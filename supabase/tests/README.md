@@ -1,17 +1,18 @@
 # Tests d'intégration PostgreSQL/Supabase — à exécuter avant tout déploiement
 
-## Ce qui a été testé localement
+## Vérifications exécutées dans cet espace de travail
 
-Depuis la racine du dépôt :
+Depuis la racine du dépôt, les commandes suivantes ont réussi après l'intégration du client navigateur :
 
 ```sh
-node supabase/tests/schema-contract-regression.js
-node supabase/tests/shared-training-validation.test.mjs
+npm test
+npm run check
+npx --yes deno check supabase/functions/shared-training/index.ts
 ```
 
-Le premier test vérifie des motifs textuels dans le SQL; il ne le parse ni ne l'exécute. Le second exerce les validateurs Node partagés par la fonction Deno : forme des requêtes, rejet des clés API et horodatages client, probabilités/figures, vérification du calendrier avec fuseau, et résultat final. Il n'appelle aucun service. Aucun serveur PostgreSQL local, projet ou CLI Supabase n'est configuré dans l'espace de travail; aucun scénario ci-dessous n'a donc été exécuté contre une base réelle.
+La suite Node vérifie les régressions de l'application, les garde-fous SQL et la correspondance des paramètres RPC/champs entre modèle, Edge Function et migration; elle ne parse ni n'exécute PostgreSQL. Elle teste aussi le protocole navigateur, les entrées strictes, le rejet des sorties calculées côté client, les clés et horodatages client, la vérification du calendrier et la parité du modèle sur 24 cas. Ces tests n'appellent aucun service. Le contrôle Deno vérifie la compilation/types de l'Edge Function, mais ne la déploie pas et ne teste pas ses appels réseau.
 
-La fonction Edge elle-même n'a pas été compilée avec Deno ni déployée ici. La première implémentation réseau accepte uniquement le calendrier/résultat `api-football`; les autres fournisseurs cités dans le schéma ne sont pas encore activés côté fonction.
+La CLI Supabase, Docker, Podman et Deno global ne sont pas installés; Deno a été lancé via `npx`. Le projet Supabase de développement est disponible : migration `20261218000000_shared_training` appliquée (version `20261221163743`), RLS sur les cinq tables et privilèges principaux vérifiés en lecture seule, Edge Function active avec `verify_jwt=true`. Vérifications réseau non-authentifiées : le préflight CORS du site autorisé répond `204`; une requête `consent-status` sans session est rejetée `401 UNAUTHORIZED_NO_AUTH_HEADER`. Cela confirme le préflight et le garde d'authentification de la passerelle, **pas** le parcours Auth ou l'exécution authentifiée de la fonction. Aucune contribution réelle n'a été envoyée et la collecte reste désactivée (`SHARED_TRAINING_ENABLED=false`). La clé API-Football serveur n'est pas configurée. La fonction accepte uniquement le calendrier/résultat `api-football`; les autres fournisseurs cités dans le schéma ne sont pas activés côté fonction.
 
 ## Scénarios obligatoires sur un projet jetable
 
@@ -19,8 +20,8 @@ La fonction Edge elle-même n'a pas été compilée avec Deno ni déployée ici.
 2. Refuser une prévision sans consentement explicite; après l'acceptation de la version exacte, accepter une prévision avant l'heure prévue, avec un horaire fournisseur futur et vérifié.
 3. Tenter de fournir `predicted_at`, `created_at` ou `kickoff_at_snapshot` côté client; vérifier qu'ils sont écrasés par l'horloge/valeur de la base.
 4. Refuser une prévision à l'heure prévue ou après, après l'heure réelle si elle est renseignée, sans fuseau, ou avec une vérification de calendrier plus vieille que quinze minutes.
-5. Refuser un `UPDATE` d'une prévision et un doublon sur match + contributeur + mode + tradition + version; vérifier les soumissions concurrentes.
-6. Refuser les figures mal formées, le code GEOBOARD nul/hors limites, les probabilités hors intervalle ou incohérentes, les scores hors limites, les mi-temps incomplètes et les propriétés supplémentaires.
+5. Refuser un `UPDATE` d'une prévision et un doublon sur match + contributeur + mode + tradition + version + profil; vérifier les soumissions concurrentes.
+6. Refuser les figures sources mal formées, le code GEOBOARD qui ne correspond pas à la première source, les propriétés supplémentaires et toute tentative d'envoyer score/probabilité/bouclier dérivé depuis le client; vérifier les contraintes sur les valeurs recalculées par le serveur.
 7. Refuser un doublon d'identifiant fournisseur; permettre plusieurs références uniquement si elles sont explicitement reliées au même `match_id` canonique. Tester aussi le conflit entre une référence et une autre rencontre.
 8. Refuser un doublon de résultat fournisseur et un second résultat manuel/communautaire du même contributeur pour la rencontre.
 9. Vérifier que `get_training_samples` exclut les résultats `pending`/`rejected`, les rencontres sans `actual_kickoff_at` confirmé, les calendriers non vérifiés et les prévisions horodatées après l'heure réelle.
@@ -30,7 +31,7 @@ La fonction Edge elle-même n'a pas été compilée avec Deno ni déployée ici.
 13. Vérifier le retrait : supprimer les prévisions, observations communautaires et consentement du compte courant, sans supprimer les matchs partagés ni les observations fournisseur.
 14. Tester les refus CORS, origines autorisées, payloads volumineux, limites de débit, erreurs réseau/fournisseur/base, répétitions, journalisation minimale, secrets, sauvegarde, conservation et restauration.
 15. Valider une source fiable pour `actual_kickoff_at`. La synchronisation de résultat actuelle ne la déduit pas de l'horaire prévu : tant que l'heure réelle n'est pas renseignée de manière vérifiable, l'export doit rester vide pour cette rencontre.
-16. Avant d'ouvrir l'ingestion, recalculer côté serveur la relation sources → figures → statistiques/prédiction, ou enregistrer un profil d'apprentissage reproductible et versionné. Vérifier qu'un client ne peut pas envoyer une figure dérivée ou une probabilité arbitraire tout en se déclarant `latourou-v1`/`geoboard-v1`.
+16. Rejouer la parité du profil `shared-baseline-v1` entre Edge Function et application pour Latourou/GEOBOARD et les trois traditions. Vérifier que les sorties calculées ne sont pas présentes dans la requête client, que les biais personnels sont exclus du partage et que le profil/version enregistrés correspondent au calcul exécuté.
 
 ## Compilation/déploiement
 

@@ -6,7 +6,14 @@ export type ValidationFailure = {ok:false; code:string; message:string};
 export type ValidationSuccess<T> = {ok:true; value:T};
 export type ValidationResult<T> = ValidationFailure | ValidationSuccess<T>;
 
-export type NormalizedForecast = Record<string, unknown>;
+export type NormalizedForecast = {
+  calculation_mode:"latourou"|"geoboard";
+  tradition:"latourou"|"classique"|"maisons12";
+  algorithm_version:"latourou-v1"|"geoboard-v1";
+  start_code:number|null;
+  source_figures:string[];
+  shield_figures:string[];
+};
 export type NormalizedMatch = {
   canonical_key:string;
   match_date:string;

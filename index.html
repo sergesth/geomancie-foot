@@ -23,7 +23,7 @@
   .card h2{margin:0 0 10px;font-size:18px;color:var(--green-dark);}
   .card h3{margin:14px 0 6px;font-size:13px;color:var(--gold);text-transform:uppercase;letter-spacing:.6px;}
   label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px;}
-  input[type=text],input[type=password],input[type=date],input[type=number],select,textarea{width:100%;padding:9px 10px;border:1px solid #d6cfbc;border-radius:9px;font-size:14px;background:#fffdf7;font-family:inherit;}
+  input[type=text],input[type=password],input[type=email],input[type=date],input[type=number],select,textarea{width:100%;padding:9px 10px;border:1px solid #d6cfbc;border-radius:9px;font-size:14px;background:#fffdf7;font-family:inherit;}
   input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #facc15;outline-offset:2px;}
   button{font-family:inherit;}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
@@ -109,6 +109,7 @@
   .mdrow .small{margin:6px 0;}
   @media(max-width:560px){.scorein{gap:5px}.scorein input{width:62px}.event-minute{min-width:35px}.btnrow .btn{padding:9px 10px}}
 </style>
+<script src="./supabase/browser-config.js"></script>
 </head>
 <body>
 <header>
@@ -260,6 +261,33 @@
         <button class="btn btn-ghost" id="btnExport">⬇ Exporter (JSON)</button>
         <label class="btn btn-ghost" style="margin:0;">⬆ Importer<input type="file" id="fileImport" accept=".json,application/json" class="hidden"></label>
         <button class="btn btn-danger" id="btnReset">Réinitialiser</button>
+      </div>
+    </section>
+
+    <!-- BASE PARTAGÉE — facultative et désactivée par défaut -->
+    <section class="card" id="sharedTrainingCard">
+      <h2>🌐 Base d’entraînement partagée</h2>
+      <p class="small">Le partage est facultatif et distinct de l’apprentissage local. Si cette copie est configurée, tu peux te connecter par lien e-mail, accepter l’opt-in, puis choisir les matchs à partager. Seules les quatre figures sources sont envoyées; le serveur recalcule la prévision de référence <code>shared-baseline-v1</code>, sans tes ajustements personnels. Les clés API personnelles et l’historique non partagé ne sont jamais envoyés.</p>
+      <p class="small" id="sharedTrainingStatus" role="status" aria-live="polite">Configuration Supabase absente : tout reste stocké localement.</p>
+      <div id="sharedAuthArea" class="hidden">
+        <label for="sharedEmail">Adresse e-mail du compte de partage</label>
+        <input type="email" id="sharedEmail" autocomplete="email" placeholder="nom@exemple.com">
+        <div class="btnrow">
+          <button type="button" class="btn btn-primary" id="btnSharedSignIn">Envoyer un lien de connexion</button>
+          <button type="button" class="btn btn-ghost hidden" id="btnSharedSignOut">Se déconnecter</button>
+        </div>
+        <div id="sharedConsentArea" class="hidden">
+          <p class="small" id="sharedAccountStatus"></p>
+          <div class="mdrow">
+            <p class="small"><b>Consentement — version shared-training-v1.</b> Pour chaque match que tu choisis explicitement de partager, le serveur conserve ton compte comme clé de déduplication et de retrait, ainsi que les quatre figures sources et la prévision de base qu’il recalcule. À ta demande, il peut aussi enregistrer le résultat confirmé par API-Football. Ton apprentissage personnel, tes clés API, les joueurs et les matchs non sélectionnés ne sont pas transmis. L’export d’entraînement omet l’identifiant du compte; le retrait supprime tes prévisions et observations communautaires, mais pas les résultats publics vérifiés par le fournisseur. Le partage est facultatif et peut être retiré ici.</p>
+            <p class="small"><b>Avant l’activation en production :</b> l’exploitant doit publier les coordonnées du responsable, la finalité et la durée de conservation applicables. L’opt-in et les envois restent bloqués tant que le serveur n’active pas explicitement la collecte.</p>
+          </div>
+          <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;"><input type="checkbox" id="sharedConsentCheck" style="width:auto;margin-top:3px;"> J’ai lu l’information ci-dessus et je consens à partager uniquement les matchs que je sélectionne.</label>
+          <div class="btnrow">
+            <button type="button" class="btn btn-primary" id="btnSharedConsent">Enregistrer mon consentement</button>
+            <button type="button" class="btn btn-danger" id="btnSharedWithdraw">Retirer mes contributions</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -958,6 +986,8 @@ function eventTimelineHTML(rec){
 }
 function renderHistory(){
   const box=document.getElementById("historyOut");
+  const sharedConfig=window.GF_SUPABASE_CONFIG||{};
+  const sharedClientEnabled=sharedConfig.enabled===true&&!!sharedConfig.url&&!!sharedConfig.publishableKey;
   if(!DB.matches.length){ box.innerHTML='<p class="small">Aucun match enregistré. Génère une prédiction puis enregistre-la.</p>'; return; }
   box.innerHTML=DB.matches.map(rec=>{
     const p=rec.prediction||{}, r=rec.result, probs=p.probs||{home:0,draw:0,away:0}, corners=p.corners||{total:0};
@@ -970,6 +1000,10 @@ function renderHistory(){
     const predictionMeta=`<div class="small">Calcul ${esc(versionLabel)} · ${predictedAtLabel?`prédiction calculée le ${esc(predictedAtLabel)}`:"horodatage inconnu"}${kickoffAtLabel?` · coup d’envoi prévu ${esc(kickoffAtLabel)}`:""} · <span class="tag ${timingClass}">${esc(timing.label)}</span></div>`;
     const resultAtLabel=formatLocalTimestamp(rec.resultRecordedAt||r&&r.recordedAt);
     const resultMeta=resultAtLabel?`<span class="small">Mis à jour le ${esc(resultAtLabel)}${rec.resultRevision>1?` · correction n°${rec.resultRevision}`:""}</span>`:"";
+    const sharedMode=calculationModeForRecord(rec),sharedVersion=CALCULATION_VERSIONS[sharedMode];
+    const linkedApiFixture=rec.fixture&&rec.fixture.provider==="api-football"&&rec.fixture.id!=null;
+    const sharedActions=sharedClientEnabled&&linkedApiFixture&&rec.algorithmVersion===sharedVersion
+      ?`<div class="btnrow" style="margin-top:8px;"><button type="button" class="btn btn-ghost btn-mini" data-share-forecast="${rec.id}"${r?" disabled":""}>Partager la prévision de base</button>${r?`<button type="button" class="btn btn-ghost btn-mini" data-sync-shared-result="${rec.id}">Synchroniser le résultat vérifié</button>`:""}<span class="small" data-shared-status="${rec.id}" aria-live="polite"></span></div>`:"";
     let res;
     if(!r||editing){
       res=`<div class="scorein"><span class="tag ${r?"info":"wait"}">${r?"Correction":"En attente"}</span>
@@ -995,7 +1029,7 @@ function renderHistory(){
       <div class="mm">${esc(rec.date||"")}${rec.competition?` · ${esc(rec.competition)}`:""}${rec.batch?` · ${esc(rec.batch)}`:""} · ${esc(tradition)}</div>
       <div class="minifigs">${minis}</div>
       <div class="pred">Prédit : <b>${winLabel}</b> · score <b>${esc((p.score||["?","?"])[0])}–${esc((p.score||["?","?"])[1])}</b> (MT ${esc((p.htScore||["?","?"])[0])}–${esc((p.htScore||["?","?"])[1])}) · D ${pct(probs.home)} / N ${pct(probs.draw)} / E ${pct(probs.away)} · corners ${Number(corners.total||0).toFixed(1)}</div>
-      ${predictionMeta}${res}<div class="btnrow" style="margin-top:8px;"><button class="btn btn-ghost" data-del="${rec.id}">Supprimer</button></div></div>`;
+      ${predictionMeta}${res}${sharedActions}<div class="btnrow" style="margin-top:8px;"><button class="btn btn-ghost" data-del="${rec.id}">Supprimer</button></div></div>`;
   }).join("");
   box.querySelectorAll("[data-validate]").forEach(b=>b.addEventListener("click",()=>{
     const id=+b.dataset.validate, rec=DB.matches.find(m=>m.id===id); if(!rec)return;
@@ -1625,11 +1659,41 @@ document.getElementById("fileImport").addEventListener("change",e=>{const f=e.ta
   r.readAsText(f);});
 document.getElementById("btnReset").addEventListener("click",()=>{if(!confirm("Tout effacer (historique + apprentissage) ? Irréversible."))return;DB={dataSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,matches:[],learned:{},learnedEvents:emptyEventLearning(),goalBias:0,cornerBias:0,leagueCache:{},settings:DB.settings};saveDB();renderHistory();renderStats();});
 
+// Expose only the small, input-only record shape needed for explicit sharing.
+// Local predictions, learned offsets, API keys and the rest of DB stay private.
+window.GFGetSharedRecord=function(id){
+  const rec=DB.matches.find(match=>String(match.id)===String(id));if(!rec)return null;
+  const mode=calculationModeForRecord(rec);
+  return {id:String(rec.id),fixture:rec.fixture?{provider:rec.fixture.provider,id:rec.fixture.id}:null,
+    mothers:Array.isArray(rec.mothers)?[...rec.mothers]:[],calculationMode:mode,
+    algorithmVersion:rec.algorithmVersion,tradition:rec.tradition,
+    startCode:mode==="geoboard"&&rec.shield&&rec.shield.geoboard?rec.shield.geoboard.startCode:null};
+};
+
 /* ================= INIT ================= */
 fillLeagueSelectors();syncSettingsUI();rebuildEventLearningFromHistory();
 document.getElementById("matchDate").value=localDateISO();document.getElementById("dayDate").value=localDateISO();
 renderPicker();renderHistory();renderStats();
 refreshDateLeagueOptions("single");refreshDateLeagueOptions("day",{reload:false});
+</script>
+<script>
+(()=>{
+  const config=window.GF_SUPABASE_CONFIG||{},status=document.getElementById("sharedTrainingStatus");
+  if(!config.enabled||!config.url||!config.publishableKey){
+    if(status)status.textContent=config.url&&config.publishableKey
+      ?"Le client Supabase est désactivé pour cette copie; aucune donnée n’est envoyée."
+      :"Supabase n’est pas configuré sur cette copie : tout reste stocké localement.";
+    return;
+  }
+  if(location.protocol==="file:"){
+    if(status)status.textContent="Pour utiliser l’authentification, ouvre cette copie via HTTPS ou un serveur local HTTP; le mode fichier reste local uniquement.";
+    return;
+  }
+  const moduleScript=document.createElement("script");
+  moduleScript.type="module";moduleScript.src="./supabase/browser/shared-client.js";
+  moduleScript.onerror=()=>{if(status)status.textContent="Impossible de charger le client Supabase. Le partage reste indisponible.";};
+  document.body.appendChild(moduleScript);
+})();
 </script>
 </body>
 </html>

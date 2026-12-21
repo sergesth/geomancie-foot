@@ -4,12 +4,7 @@ export const CALCULATION_VERSIONS = Object.freeze({latourou:"latourou-v1",geoboa
 
 const ROOT_FORECAST_FIELDS = new Set(["action", "fixtureSource", "fixtureId", "forecast"]);
 const FORECAST_FIELDS = new Set([
-  "calculation_mode", "tradition", "algorithm_version", "start_code", "source_figures", "shield_figures",
-  "predicted_outcome", "predicted_home_score", "predicted_away_score", "predicted_ht_home", "predicted_ht_away",
-  "probability_home", "probability_draw", "probability_away", "predicted_first_goal_team",
-  "expected_goals_home", "expected_goals_away", "probability_over_25", "probability_btts",
-  "expected_corners_home", "expected_corners_away", "probability_corners_over_95",
-  "probability_red_card", "probability_penalty"
+  "calculation_mode", "tradition", "algorithm_version", "start_code", "source_figures"
 ]);
 const GEOBOARD_FIGURE_NUMBERS = Object.freeze({
   "1-1-2-1":1, "1-2-2-2":2, "2-1-1-1":3, "2-2-1-2":4,
@@ -19,11 +14,11 @@ const GEOBOARD_FIGURE_NUMBERS = Object.freeze({
 });
 
 const objectLike = value => value !== null && typeof value === "object" && !Array.isArray(value);
+/** @returns {{ok: false, code: string, message: string}} */
 const fail = (code, message) => ({ok:false, code, message});
-const inRange = (value, min, max) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+/** @template T @param {T} value @returns {{ok: true, value: T}} */
+const success = value => ({ok:true, value});
 const wholeInRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-const optWholeInRange = (value, min, max) => value == null || wholeInRange(value, min, max);
-const optNumberInRange = (value, min, max) => value == null || inRange(value, min, max);
 const hasUnknownKeys = (value, allowed) => Object.keys(value).some(key => !allowed.has(key));
 const xor = (a,b) => a ^ b;
 const figureIndex = bits => bits.reduce((value,bit)=>(value<<1)|bit,0);
@@ -72,7 +67,7 @@ export function validateConsentRequest(body) {
   if (body.accept && body.consentVersion !== CONSENT_VERSION) {
     return fail("CONSENT_VERSION_MISMATCH", "The current consent text must be displayed and accepted.");
   }
-  return {ok:true, value:{accept:body.accept, consentVersion:body.accept?CONSENT_VERSION:null}};
+  return success({accept:body.accept, consentVersion:body.accept?CONSENT_VERSION:null});
 }
 
 export function validateForecastRequest(body) {
@@ -111,43 +106,15 @@ export function validateForecastRequest(body) {
   if (p.calculation_mode === "latourou" && p.start_code != null) {
     return fail("INVALID_START_CODE", "Latourou forecasts must not include a GEOBOARD start code.");
   }
-  if (!Array.isArray(p.shield_figures) || p.shield_figures.length !== 16 || !p.shield_figures.every(x => typeof x === "string" && /^[12]{4}$/.test(x))) {
-    return fail("INVALID_SHIELD_FIGURES", "Exactly sixteen four-line shield figures are required.");
-  }
-  if (p.shield_figures.some((figure,index)=>figure!==derived.shieldFigures[index])) {
-    return fail("SHIELD_SOURCE_MISMATCH", "The submitted shield does not match the source figures and calculation mode.");
-  }
-  if (!["home", "draw", "away"].includes(p.predicted_outcome)) {
-    return fail("INVALID_PREDICTED_OUTCOME", "Predicted outcome must be home, draw or away.");
-  }
-  if (!wholeInRange(p.predicted_home_score, 0, 20) || !wholeInRange(p.predicted_away_score, 0, 20)) {
-    return fail("INVALID_PREDICTED_SCORE", "Predicted scores must be integers from 0 to 20.");
-  }
-  if (!optWholeInRange(p.predicted_ht_home, 0, 20) || !optWholeInRange(p.predicted_ht_away, 0, 20)) {
-    return fail("INVALID_PREDICTED_HALFTIME", "Predicted half-time scores must be null or integers from 0 to 20.");
-  }
-  if ((p.predicted_ht_home == null) !== (p.predicted_ht_away == null)) {
-    return fail("INCOMPLETE_PREDICTED_HALFTIME", "Provide both predicted half-time scores or neither.");
-  }
-  for (const field of ["probability_home", "probability_draw", "probability_away"]) {
-    if (!inRange(p[field], 0, 1)) return fail("INVALID_PROBABILITY", `Invalid value for ${field}.`);
-  }
-  if (Math.abs(p.probability_home + p.probability_draw + p.probability_away - 1) > 0.02) {
-    return fail("INCOHERENT_PROBABILITIES", "Home/draw/away probabilities must sum to approximately 1.");
-  }
-  if (p.predicted_first_goal_team != null && !["home", "away"].includes(p.predicted_first_goal_team)) {
-    return fail("INVALID_FIRST_GOAL_TEAM", "First-goal team must be home, away or null.");
-  }
-  for (const field of ["expected_goals_home", "expected_goals_away"]) {
-    if (!optNumberInRange(p[field], 0, 10)) return fail("INVALID_EXPECTED_GOALS", `Invalid value for ${field}.`);
-  }
-  for (const field of ["probability_over_25", "probability_btts", "probability_corners_over_95", "probability_red_card", "probability_penalty"]) {
-    if (!optNumberInRange(p[field], 0, 1)) return fail("INVALID_PROBABILITY", `Invalid value for ${field}.`);
-  }
-  for (const field of ["expected_corners_home", "expected_corners_away"]) {
-    if (!optNumberInRange(p[field], 0, 30)) return fail("INVALID_EXPECTED_CORNERS", `Invalid value for ${field}.`);
-  }
-  return {ok:true, value:{fixtureId, forecast:{...p}}};
+  const sanitizedForecast={
+    calculation_mode:p.calculation_mode,
+    tradition:p.tradition,
+    algorithm_version:p.algorithm_version,
+    start_code:derived.startCode,
+    source_figures:[...p.source_figures],
+    shield_figures:derived.shieldFigures
+  };
+  return success({fixtureId, forecast:sanitizedForecast});
 }
 
 export function validateResultSyncRequest(body) {
@@ -159,7 +126,7 @@ export function validateResultSyncRequest(body) {
   }
   const fixtureId = String(body.fixtureId ?? "").trim();
   if (!/^\d{1,12}$/.test(fixtureId)) return fail("INVALID_FIXTURE_ID", "A numeric provider fixture ID is required.");
-  return {ok:true, value:{fixtureId}};
+  return success({fixtureId});
 }
 
 export function normalizeOffsetTimestamp(value) {
@@ -200,7 +167,7 @@ export function verifiedApiFootballMatch(responseRow, requestedFixtureId, nowMs 
   if (!homeTeam || !awayTeam || homeTeam === awayTeam || !competitionName || !competitionCode) {
     return fail("FIXTURE_METADATA_INCOMPLETE", "Provider fixture is missing canonical match metadata.");
   }
-  return {ok:true, value:{
+  return success({
     canonical_key:`api-football:${fixtureId}`,
     match_date:kickoffAt.slice(0, 10),
     kickoff_at:kickoffAt,
@@ -211,7 +178,7 @@ export function verifiedApiFootballMatch(responseRow, requestedFixtureId, nowMs 
     away_team:awayTeam,
     schedule_source:API_FOOTBALL_SOURCE,
     source_fixture_id:fixtureId
-  }};
+  });
 }
 
 function numericProviderScore(value, max = 20) {
@@ -267,7 +234,7 @@ export function verifiedApiFootballResult(responseRow, requestedFixtureId) {
   }
   if (!halftimePairValid) return fail("INVALID_PROVIDER_HALFTIME", "Provider half-time score conflicts with the final score.");
   const statistics = Array.isArray(responseRow.statistics) ? responseRow.statistics : [];
-  return {ok:true, value:{
+  return success({
     home_score:homeScore,
     away_score:awayScore,
     halftime_home:halftimeHome,
@@ -278,5 +245,5 @@ export function verifiedApiFootballResult(responseRow, requestedFixtureId) {
     red_card_occurred:redCard,
     penalty_occurred:penalty,
     events_complete:events !== null
-  }};
+  });
 }
