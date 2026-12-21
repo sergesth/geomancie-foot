@@ -447,7 +447,7 @@ function buildCurrentShield(m){
 /* ================= STOCKAGE ================= */
 // Bump the relevant calculation version whenever its prediction math changes;
 // presentation-only changes do not alter this identifier.
-const LOCAL_DATA_SCHEMA_VERSION = 1;
+const LOCAL_DATA_SCHEMA_VERSION = 2;
 const CALCULATION_VERSIONS = Object.freeze({latourou:"latourou-v1",geoboard:"geoboard-v1"});
 const LS_KEY = "geomancie_foot_latourou_v2";
 const DEFAULT_SETTINGS = {tradition:"latourou", shieldLayout:"latourou", provider:"auto", apiKey:"", apiFootballKey:"", showLatin:false, leagueId:"civ", dayLeagueId:"civ"};
@@ -456,8 +456,16 @@ function calculationModeForRecord(record){
 }
 function normalizeZonedTimestamp(value){
   if(typeof value!=="string")return null;
-  const text=value.trim();
-  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text))return null;
+  const text=value.trim(),match=text.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/i);
+  if(!match)return null;
+  const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]),hour=Number(match[4]),minute=Number(match[5]),second=Number(match[6]||0);
+  const leapYear=year%4===0&&(year%100!==0||year%400===0),daysInMonth=[31,leapYear?29:28,31,30,31,30,31,31,30,31,30,31][month-1]||0;
+  if(month<1||month>12||day<1||day>daysInMonth||hour>23||minute>59||second>59)return null;
+  const offset=match[8].toUpperCase();
+  if(offset!=="Z"){
+    const offsetHours=Number(offset.slice(1,3)),offsetMinutes=Number(offset.slice(4,6));
+    if(offsetHours>14||offsetMinutes>59||(offsetHours===14&&offsetMinutes!==0))return null;
+  }
   const ms=Date.parse(text);
   return Number.isFinite(ms)?new Date(ms).toISOString():null;
 }
@@ -640,7 +648,7 @@ function figHTML(i, big){ const f=F(i); return `<div class="fig${big?" big":""}"
 function figRomanHTML(i){ const f=F(i); return `<div class="fig big roman" aria-label="${f.bits.map(b=>b?"I":"II").join(" ")}">${f.bits.map(b=>`<div class="ln">${b?"I":"II"}</div>`).join("")}</div>`; }
 function showLatin(){ return DB.settings.showLatin; }
 
-let selMothers=[null,null,null,null], currentShield=null, currentPred=null;
+let selMothers=[null,null,null,null], currentShield=null, currentPred=null, currentPredictionAt=null;
 let singleFixtureMatches=[], selectedSingleFixture=null, singleScheduleRequest=0;
 function renderPicker(){
   const box=document.getElementById("mothersPicker"), geoboard=DB.settings.shieldLayout==="geoboard";
@@ -659,9 +667,10 @@ function updateTeamSuggestions(id=document.getElementById("leagueSel").value){
   document.getElementById("teamSuggestions").innerHTML=teams.map(t=>`<option value="${esc(t)}"></option>`).join("");
 }
 function maybeGenerate(){ 
-  if(selMothers.some(x=>x===null)){ document.getElementById("sec-shield").classList.add("hidden"); document.getElementById("sec-pred").classList.add("hidden"); return; }
+  if(selMothers.some(x=>x===null)){ currentPredictionAt=null; document.getElementById("sec-shield").classList.add("hidden"); document.getElementById("sec-pred").classList.add("hidden"); return; }
   currentShield=buildCurrentShield(selMothers);
   currentPred=applyLearning(predict(currentShield, DB.settings.tradition, players("playersHome"), players("playersAway")), currentShield);
+  currentPredictionAt=new Date().toISOString();
   renderShield(); renderPred();
   document.getElementById("sec-shield").classList.remove("hidden"); document.getElementById("sec-pred").classList.remove("hidden");
   document.getElementById("saveMsg").textContent="";
@@ -745,14 +754,14 @@ document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.s
 /* ================= ENREGISTRER (match unique) ================= */
 function makeRecord(o){
   const mode=(o.calculationMode||o.shieldLayout||DB.settings.shieldLayout)==="geoboard"?"geoboard":"latourou";
-  const now=new Date().toISOString(),kickoffAt=normalizeKickoffAt(o.kickoffAt);
+  const createdAt=new Date().toISOString(),predictedAt=normalizeZonedTimestamp(o.predictedAt)||createdAt,kickoffAt=normalizeKickoffAt(o.kickoffAt);
   const fixture=o.fixture||null;
   return {id:Date.now()+Math.floor(Math.random()*999), recordSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,
     date:o.date, home:o.home, away:o.away, competition:o.competition||"", leagueId:o.leagueId||"autre",
     fixture, kickoffAt, kickoffSource:kickoffAt?String(o.kickoffSource||fixture&&fixture.provider||"")||null:null,
     playersHome:o.playersHome||[], playersAway:o.playersAway||[], mothers:o.mothers, shield:o.shield,
     tradition:o.tradition||"latourou", calculationMode:mode, shieldLayout:mode,
-    algorithmVersion:CALCULATION_VERSIONS[mode], predictedAt:now, createdAt:now, prediction:o.prediction,
+    algorithmVersion:CALCULATION_VERSIONS[mode], predictedAt, createdAt, prediction:o.prediction,
     result:null, resultRecordedAt:null, resultSourceKey:null, resultRevision:0, resultHistory:[],
     evaluated:null, batch:o.batch||null, learningApplied:false};
 }
@@ -776,7 +785,7 @@ function findDuplicatePrediction(candidate,records=DB.matches){
 }
 function duplicatePredictionMessage(record){
   const when=formatLocalTimestamp(record.predictedAt);
-  return `Une prédiction de cette version existe déjà pour ce match${when?` (enregistrée le ${when})`:""}. Elle n’a pas été ajoutée afin d’éviter de compter deux fois le même match dans l’apprentissage.`;
+  return `Une prédiction de cette version existe déjà pour ce match${when?` (calculée le ${when})`:""}. Elle n’a pas été ajoutée afin d’éviter de compter deux fois le même match dans l’apprentissage.`;
 }
 document.getElementById("btnSave").addEventListener("click",()=>{
   if(!currentShield||!currentPred)return;
@@ -789,7 +798,8 @@ document.getElementById("btnSave").addEventListener("click",()=>{
     kickoffAt:selectedSingleFixture?selectedSingleFixture.kickoff:null,
     kickoffSource:selectedSingleFixture&&selectedSingleFixture.fixture?selectedSingleFixture.fixture.provider:null,
     playersHome:players("playersHome"), playersAway:players("playersAway"), mothers:[...selMothers],
-    shield:JSON.parse(JSON.stringify(currentShield)), tradition:DB.settings.tradition, prediction:JSON.parse(JSON.stringify(currentPred))});
+    shield:JSON.parse(JSON.stringify(currentShield)), tradition:DB.settings.tradition,
+    predictedAt:currentPredictionAt, prediction:JSON.parse(JSON.stringify(currentPred))});
   const duplicate=findDuplicatePrediction(rec);
   if(duplicate){document.getElementById("saveMsg").textContent=duplicatePredictionMessage(duplicate);return;}
   DB.matches.unshift(rec); saveDB(); renderHistory(); renderStats();
@@ -819,10 +829,11 @@ document.getElementById("btnSaveDay").addEventListener("click",()=>{
   const date=document.getElementById("dayDate").value||localDateISO(), batch="Journée du "+date; let added=0,duplicates=0;
   dayMatches.forEach(m=>{
     if(!m.mothers||!m.home.trim()||!m.away.trim())return;
-    const sh=buildCurrentShield(m.mothers), pred=applyLearning(predict(sh,DB.settings.tradition,[],[]),sh), league=LEAGUE(m.leagueId||document.getElementById("dayLeague").value);
+    const sh=buildCurrentShield(m.mothers), pred=applyLearning(predict(sh,DB.settings.tradition,[],[]),sh), predictedAt=new Date().toISOString(), league=LEAGUE(m.leagueId||document.getElementById("dayLeague").value);
     const rec=makeRecord({date,home:m.home.trim(),away:m.away.trim(),competition:m.competition||league.name,leagueId:m.leagueId||league.id,
       fixture:m.fixture||null,kickoffAt:m.kickoff||null,kickoffSource:m.fixture&&m.fixture.provider||null,
-      mothers:m.mothers,shield:JSON.parse(JSON.stringify(sh)),tradition:DB.settings.tradition,prediction:JSON.parse(JSON.stringify(pred)),batch});
+      mothers:m.mothers,shield:JSON.parse(JSON.stringify(sh)),tradition:DB.settings.tradition,
+      predictedAt, prediction:JSON.parse(JSON.stringify(pred)),batch});
     if(findDuplicatePrediction(rec)){duplicates++;return;}
     DB.matches.unshift(rec);added++;
   });
@@ -956,7 +967,7 @@ function renderHistory(){
     const predictedAtLabel=formatLocalTimestamp(rec.predictedAt),kickoffAtLabel=formatLocalTimestamp(rec.kickoffAt);
     const timing=predictionTimingInfo(rec),timingClass=timing.kind==="before"?"ok":timing.kind==="after"?"ko":"wait";
     const versionLabel=rec.algorithmVersion==="legacy-unknown"?"version inconnue (ancien enregistrement)":rec.algorithmVersion||"version inconnue";
-    const predictionMeta=`<div class="small">Calcul ${esc(versionLabel)} · ${predictedAtLabel?`prédiction enregistrée le ${esc(predictedAtLabel)}`:"horodatage inconnu"}${kickoffAtLabel?` · coup d’envoi prévu ${esc(kickoffAtLabel)}`:""} · <span class="tag ${timingClass}">${esc(timing.label)}</span></div>`;
+    const predictionMeta=`<div class="small">Calcul ${esc(versionLabel)} · ${predictedAtLabel?`prédiction calculée le ${esc(predictedAtLabel)}`:"horodatage inconnu"}${kickoffAtLabel?` · coup d’envoi prévu ${esc(kickoffAtLabel)}`:""} · <span class="tag ${timingClass}">${esc(timing.label)}</span></div>`;
     const resultAtLabel=formatLocalTimestamp(rec.resultRecordedAt||r&&r.recordedAt);
     const resultMeta=resultAtLabel?`<span class="small">Mis à jour le ${esc(resultAtLabel)}${rec.resultRevision>1?` · correction n°${rec.resultRevision}`:""}</span>`:"";
     let res;

@@ -13,9 +13,9 @@ Vérifications de référence :
 
 ## Fiabilité des données locales
 
-Chaque nouvelle prédiction enregistre maintenant l'heure UTC de création du snapshot (`predictedAt`), le mode de calcul, la tradition, une version du calcul (`latourou-v1` ou `geoboard-v1`) et, si le calendrier fournit un horodatage avec fuseau, l'heure prévue du coup d'envoi. Un horaire sans fuseau (par exemple une heure seule) n'est pas présenté comme vérifiable. L'historique indique si l'enregistrement précède l'horaire prévu ; cela ne remplace pas la validation côté serveur nécessaire à un éventuel partage.
+Chaque nouvelle prédiction enregistre `predictedAt` au moment où le calcul est produit et `createdAt` au moment où la fiche est sauvegardée. Elle porte aussi le mode, la tradition, une version du calcul (`latourou-v1` ou `geoboard-v1`) et, si le calendrier fournit un horodatage avec fuseau, l'heure prévue du coup d'envoi. Un horaire sans fuseau (par exemple une heure seule) n'est pas présenté comme vérifiable. L'historique indique si le calcul précède l'horaire prévu ; ces dates locales ne sont pas une preuve serveur et ne doivent pas être utilisées seules comme preuve de soumission pré-match.
 
-Les enregistrements anciens sont conservés, mais restent explicitement sans horodatage/version fiable (`legacy-unknown`) : aucune date ni version n'est inventée. Le stockage local et les imports appliquent une migration non destructive. Les corrections de résultats sont horodatées, la source est normalisée, un identifiant fournisseur est conservé lorsqu'il existe et un résumé des versions précédentes est gardé. Les scores saisis ou reçus sont contrôlés (entiers, bornes, cohérence mi-temps/score final). Une seconde prédiction de même match, mode, tradition et version est refusée pour éviter de surpondérer l'apprentissage ; un ancien enregistrement sans version bloque aussi le doublon correspondant. Les doublons d'une journée sont signalés.
+Les enregistrements anciens sont conservés, mais restent explicitement sans horodatage/version fiable (`legacy-unknown`) : aucune date ni version n'est inventée. Le schéma local est maintenant v2 : au chargement, les bases v1 normalisées sont immédiatement réécrites dans le stockage local; l'import applique aussi la normalisation sans effacer l'historique. Les corrections de résultats sont horodatées, la source est normalisée, un identifiant fournisseur est conservé lorsqu'il existe et un résumé des versions précédentes est gardé. Les scores saisis ou reçus sont contrôlés (entiers, bornes, cohérence mi-temps/score final). Une seconde prédiction de même match, mode, tradition et version est refusée pour éviter de surpondérer l'apprentissage ; un ancien enregistrement sans version bloque aussi le doublon correspondant. Les doublons d'une journée sont signalés.
 
 Aucun calcul GEOBOARD/Latourou ni classeur Excel n'a été modifié par ces contrôles. Latourou reste le mode par défaut.
 
@@ -26,9 +26,14 @@ node tests/geoboard-regression.js
 node tests/league-availability-regression.js
 node tests/prediction-data-regression.js
 node supabase/tests/schema-contract-regression.js
+node supabase/tests/shared-training-validation.test.mjs
 ```
 
-Le dernier test ne fait que vérifier statiquement le contrat du schéma partagé : il n'exécute pas PostgreSQL/Supabase.
+Le test `schema-contract-regression.js` vérifie uniquement des garde-fous textuels du schéma partagé ; il n'exécute pas PostgreSQL/Supabase. `shared-training-validation.test.mjs` teste les validations déterministes de la fonction serveur, mais ne constitue pas un test d'intégration réseau ou base.
+
+## Entraînement partagé (prototype Supabase)
+
+Supabase/PostgreSQL et une fonction Edge serveur sont la voie retenue pour la prochaine étape. La migration et la fonction en cours de conception se trouvent dans [`supabase/`](supabase/). Aucun projet ou secret n'est configuré, la migration n'est pas exécutée et l'application n'est pas connectée : aucune donnée locale n'est envoyée. Consultez [`supabase/README.md`](supabase/README.md) pour les garde-fous, les limites et les contrôles obligatoires avant un déploiement.
 
 ## Publier gratuitement sur GitHub Pages
 
