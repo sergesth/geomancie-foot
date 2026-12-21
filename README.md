@@ -11,7 +11,24 @@ Vérifications de référence :
 - Pour les sources `2111`, `2212`, `2211`, `1122`, le code de départ est `3`. Les valeurs par maison M1–M16 sont `2211, 1122, 2221, 1221, 1112, 1212, 2121, 1111, 1222, 2122, 1212, 1122, 2112, 2221, 2111, 2212`. L'ordre visuel Excel commence par `6, 5, 4, 3, 2, 1, 16, 15`.
 - Pour la capture Chelsea–Aston Villa, les sources sont `1111`, `2111`, `2222`, `2121`, avec code de départ `5`. Les valeurs par maison M1–M16 sont `1222, 1121, 1122, 1121, 1222, 2121, 2121, 2221, 1121, 2122, 1221, 2112, 1111, 2111, 2222, 2121`. L'ordre visuel commence par `4, 3, 2, 1, 16, 15, 14, 13`, puis `8, 7, 6, 5`, `10, 9`, `11, 12`.
 
-Les régressions vérifient les exemples GEOBOARD, le rendu de grille pour les 16 codes de départ, le maintien de Latourou par défaut, ainsi que le filtrage des ligues par date, l'ajout des compétitions détectées hors catalogue, la fusion/déduplication des fournisseurs et le choix de secours manuel. Depuis la racine du projet, lancez `node tests/geoboard-regression.js` et `node tests/league-availability-regression.js`.
+## Fiabilité des données locales
+
+Chaque nouvelle prédiction enregistre maintenant l'heure UTC de création du snapshot (`predictedAt`), le mode de calcul, la tradition, une version du calcul (`latourou-v1` ou `geoboard-v1`) et, si le calendrier fournit un horodatage avec fuseau, l'heure prévue du coup d'envoi. Un horaire sans fuseau (par exemple une heure seule) n'est pas présenté comme vérifiable. L'historique indique si l'enregistrement précède l'horaire prévu ; cela ne remplace pas la validation côté serveur nécessaire à un éventuel partage.
+
+Les enregistrements anciens sont conservés, mais restent explicitement sans horodatage/version fiable (`legacy-unknown`) : aucune date ni version n'est inventée. Le stockage local et les imports appliquent une migration non destructive. Les corrections de résultats sont horodatées, la source est normalisée, un identifiant fournisseur est conservé lorsqu'il existe et un résumé des versions précédentes est gardé. Les scores saisis ou reçus sont contrôlés (entiers, bornes, cohérence mi-temps/score final). Une seconde prédiction de même match, mode, tradition et version est refusée pour éviter de surpondérer l'apprentissage ; un ancien enregistrement sans version bloque aussi le doublon correspondant. Les doublons d'une journée sont signalés.
+
+Aucun calcul GEOBOARD/Latourou ni classeur Excel n'a été modifié par ces contrôles. Latourou reste le mode par défaut.
+
+Les régressions vérifient les exemples GEOBOARD, le rendu pour les 16 codes de départ, le maintien de Latourou par défaut, le filtrage des ligues par date, l'ajout des compétitions hors catalogue, la fusion/déduplication des fournisseurs, l'horodatage/version, la migration de l'historique ancien, la détection des doublons et la validation des résultats. Depuis la racine, lancez :
+
+```sh
+node tests/geoboard-regression.js
+node tests/league-availability-regression.js
+node tests/prediction-data-regression.js
+node supabase/tests/schema-contract-regression.js
+```
+
+Le dernier test ne fait que vérifier statiquement le contrat du schéma partagé : il n'exécute pas PostgreSQL/Supabase.
 
 ## Publier gratuitement sur GitHub Pages
 

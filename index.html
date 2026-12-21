@@ -445,8 +445,71 @@ function buildCurrentShield(m){
 }
 
 /* ================= STOCKAGE ================= */
+// Bump the relevant calculation version whenever its prediction math changes;
+// presentation-only changes do not alter this identifier.
+const LOCAL_DATA_SCHEMA_VERSION = 1;
+const CALCULATION_VERSIONS = Object.freeze({latourou:"latourou-v1",geoboard:"geoboard-v1"});
 const LS_KEY = "geomancie_foot_latourou_v2";
 const DEFAULT_SETTINGS = {tradition:"latourou", shieldLayout:"latourou", provider:"auto", apiKey:"", apiFootballKey:"", showLatin:false, leagueId:"civ", dayLeagueId:"civ"};
+function calculationModeForRecord(record){
+  return record&&(record.calculationMode==="geoboard"||record.shieldLayout==="geoboard")?"geoboard":"latourou";
+}
+function normalizeZonedTimestamp(value){
+  if(typeof value!=="string")return null;
+  const text=value.trim();
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text))return null;
+  const ms=Date.parse(text);
+  return Number.isFinite(ms)?new Date(ms).toISOString():null;
+}
+function normalizeKickoffAt(value){return normalizeZonedTimestamp(value);}
+function formatLocalTimestamp(value){
+  const normalized=normalizeZonedTimestamp(value);if(!normalized)return "";
+  const date=new Date(normalized);
+  try{return date.toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});}
+  catch(e){return date.toLocaleString("fr-FR");}
+}
+function predictionTimingInfo(record){
+  const predicted=normalizeZonedTimestamp(record&&record.predictedAt),kickoff=normalizeKickoffAt(record&&record.kickoffAt);
+  if(!predicted)return {kind:"unknown",label:"horodatage de prédiction inconnu"};
+  if(!kickoff)return {kind:"unknown",label:"heure de coup d’envoi non vérifiable"};
+  return Date.parse(predicted)<Date.parse(kickoff)
+    ?{kind:"before",label:"avant l’horaire prévu"}
+    :{kind:"after",label:"à/après l’horaire prévu"};
+}
+function normalizeResultSourceKey(source){
+  const value=String(source||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(value.includes("api-football")||value.includes("api-sports"))return "api-football";
+  if(value.includes("football-data"))return "football-data";
+  if(value.includes("thesportsdb")||value.includes("the sports db"))return "thesportsdb";
+  if(value.includes("manual")||value.includes("saisie"))return "manual";
+  if(value.includes("community")||value.includes("communaute"))return "community";
+  return "unknown";
+}
+function normalizeSavedRecord(record){
+  if(!record||typeof record!=="object"||Array.isArray(record))return record;
+  const mode=calculationModeForRecord(record);
+  record.calculationMode=mode;
+  if(record.shieldLayout!=="latourou"&&record.shieldLayout!=="geoboard")record.shieldLayout=mode;
+  if(typeof record.algorithmVersion!=="string"||!record.algorithmVersion.trim())record.algorithmVersion="legacy-unknown";
+  record.predictedAt=normalizeZonedTimestamp(record.predictedAt);
+  record.createdAt=normalizeZonedTimestamp(record.createdAt);
+  record.kickoffAt=normalizeKickoffAt(record.kickoffAt);
+  record.kickoffSource=record.kickoffAt?String(record.kickoffSource||record.fixture&&record.fixture.provider||"")||null:null;
+  if(!Number.isInteger(record.resultRevision)||record.resultRevision<0||record.result&&record.resultRevision<1)record.resultRevision=record.result?1:0;
+  if(!Array.isArray(record.resultHistory))record.resultHistory=[];
+  if(record.result&&typeof record.result==="object"){
+    record.result.recordedAt=normalizeZonedTimestamp(record.result.recordedAt||record.resultRecordedAt);
+    record.result.sourceKey=normalizeResultSourceKey(record.result.sourceKey||record.result.source||record.resultSourceKey);
+    record.result.sourceRecordId=record.result.sourceRecordId==null?null:String(record.result.sourceRecordId);
+    record.resultRecordedAt=record.result.recordedAt;
+    record.resultSourceKey=record.result.sourceKey;
+  }else{
+    record.resultRecordedAt=null;
+    record.resultSourceKey=null;
+  }
+  record.recordSchemaVersion=LOCAL_DATA_SCHEMA_VERSION;
+  return record;
+}
 function emptyEventLearning(){return {redCard:{yes:0,no:0,n:0},penalty:{yes:0,no:0,n:0}};}
 function normalizeEventLearning(data){
   const out=emptyEventLearning();
@@ -455,24 +518,31 @@ function normalizeEventLearning(data){
   }});
   return out;
 }
-let DB = {matches:[], learned:{}, learnedEvents:emptyEventLearning(), goalBias:0, cornerBias:0, leagueCache:{}, settings:{...DEFAULT_SETTINGS}};
+let DB = {dataSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,matches:[], learned:{}, learnedEvents:emptyEventLearning(), goalBias:0, cornerBias:0, leagueCache:{}, settings:{...DEFAULT_SETTINGS}};
 function loadDB(){
   try{
     const raw=localStorage.getItem(LS_KEY);
     if(raw){
       const d=JSON.parse(raw);
       if(d&&Array.isArray(d.matches)){
+        const previousSchemaVersion=Number(d.dataSchemaVersion)||0;
         DB=Object.assign(DB,d);
         DB.settings=Object.assign({},DEFAULT_SETTINGS,d.settings||{});
         DB.learned=DB.learned&&typeof DB.learned==="object"?DB.learned:{};
         DB.learnedEvents=normalizeEventLearning(DB.learnedEvents);
         DB.leagueCache=DB.leagueCache&&typeof DB.leagueCache==="object"?DB.leagueCache:{};
+        DB.matches=DB.matches.map(normalizeSavedRecord).filter(m=>m&&typeof m==="object"&&!Array.isArray(m));
+        DB.dataSchemaVersion=LOCAL_DATA_SCHEMA_VERSION;
         DB.matches.forEach(m=>{ if(m.result&&m.learningApplied===undefined)m.learningApplied=true; });
+        if(previousSchemaVersion<LOCAL_DATA_SCHEMA_VERSION)saveDB();
       }
     }
   }catch(e){}
 }
-function saveDB(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(DB)); }catch(e){ console.warn("Stockage local indisponible",e); } }
+function saveDB(){
+  try{DB.dataSchemaVersion=LOCAL_DATA_SCHEMA_VERSION;localStorage.setItem(LS_KEY, JSON.stringify(DB));}
+  catch(e){console.warn("Stockage local indisponible",e);}
+}
 loadDB();
 
 /* ================= MODÈLE DE PRÉDICTION (par maisons) ================= */
@@ -674,10 +744,39 @@ document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.s
 
 /* ================= ENREGISTRER (match unique) ================= */
 function makeRecord(o){
-  return {id:Date.now()+Math.floor(Math.random()*999), date:o.date, home:o.home, away:o.away, competition:o.competition||"",
-    leagueId:o.leagueId||"autre", fixture:o.fixture||null, playersHome:o.playersHome||[], playersAway:o.playersAway||[],
-    mothers:o.mothers, shield:o.shield, tradition:o.tradition, shieldLayout:o.shieldLayout||DB.settings.shieldLayout, prediction:o.prediction,
-    result:null, evaluated:null, batch:o.batch||null, learningApplied:false};
+  const mode=(o.calculationMode||o.shieldLayout||DB.settings.shieldLayout)==="geoboard"?"geoboard":"latourou";
+  const now=new Date().toISOString(),kickoffAt=normalizeKickoffAt(o.kickoffAt);
+  const fixture=o.fixture||null;
+  return {id:Date.now()+Math.floor(Math.random()*999), recordSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,
+    date:o.date, home:o.home, away:o.away, competition:o.competition||"", leagueId:o.leagueId||"autre",
+    fixture, kickoffAt, kickoffSource:kickoffAt?String(o.kickoffSource||fixture&&fixture.provider||"")||null:null,
+    playersHome:o.playersHome||[], playersAway:o.playersAway||[], mothers:o.mothers, shield:o.shield,
+    tradition:o.tradition||"latourou", calculationMode:mode, shieldLayout:mode,
+    algorithmVersion:CALCULATION_VERSIONS[mode], predictedAt:now, createdAt:now, prediction:o.prediction,
+    result:null, resultRecordedAt:null, resultSourceKey:null, resultRevision:0, resultHistory:[],
+    evaluated:null, batch:o.batch||null, learningApplied:false};
+}
+function recordsSameMatch(a,b){
+  const af=a&&a.fixture,bf=b&&b.fixture;
+  if(af&&bf&&af.provider&&bf.provider&&af.id!=null&&bf.id!=null&&af.provider===bf.provider&&String(af.id)===String(bf.id))return true;
+  if(!a||!b||String(a.date||"")!==String(b.date||""))return false;
+  if(canonicalTeam(a.home||"")!==canonicalTeam(b.home||"")||canonicalTeam(a.away||"")!==canonicalTeam(b.away||""))return false;
+  const ac=norm(a.competition||""),bc=norm(b.competition||"");
+  if(ac&&bc)return ac===bc;
+  const al=String(a.leagueId||""),bl=String(b.leagueId||"");
+  return !al||!bl||al===bl;
+}
+function findDuplicatePrediction(candidate,records=DB.matches){
+  return records.find(record=>record&&recordsSameMatch(record,candidate)
+    &&calculationModeForRecord(record)===calculationModeForRecord(candidate)
+    &&String(record.tradition||"latourou")===String(candidate.tradition||"latourou")
+    &&(String(record.algorithmVersion||"legacy-unknown")===String(candidate.algorithmVersion||"legacy-unknown")
+      ||String(record.algorithmVersion||"legacy-unknown")==="legacy-unknown"
+      ||String(candidate.algorithmVersion||"legacy-unknown")==="legacy-unknown"))||null;
+}
+function duplicatePredictionMessage(record){
+  const when=formatLocalTimestamp(record.predictedAt);
+  return `Une prédiction de cette version existe déjà pour ce match${when?` (enregistrée le ${when})`:""}. Elle n’a pas été ajoutée afin d’éviter de compter deux fois le même match dans l’apprentissage.`;
 }
 document.getElementById("btnSave").addEventListener("click",()=>{
   if(!currentShield||!currentPred)return;
@@ -687,8 +786,12 @@ document.getElementById("btnSave").addEventListener("click",()=>{
     home,away,
     competition:document.getElementById("competition").value.trim()||league.name, leagueId,
     fixture:selectedSingleFixture?selectedSingleFixture.fixture:null,
+    kickoffAt:selectedSingleFixture?selectedSingleFixture.kickoff:null,
+    kickoffSource:selectedSingleFixture&&selectedSingleFixture.fixture?selectedSingleFixture.fixture.provider:null,
     playersHome:players("playersHome"), playersAway:players("playersAway"), mothers:[...selMothers],
     shield:JSON.parse(JSON.stringify(currentShield)), tradition:DB.settings.tradition, prediction:JSON.parse(JSON.stringify(currentPred))});
+  const duplicate=findDuplicatePrediction(rec);
+  if(duplicate){document.getElementById("saveMsg").textContent=duplicatePredictionMessage(duplicate);return;}
   DB.matches.unshift(rec); saveDB(); renderHistory(); renderStats();
   document.getElementById("saveMsg").textContent="✓ Enregistré. Tu pourras récupérer le résultat automatiquement ou le saisir manuellement.";
 });
@@ -704,7 +807,7 @@ function renderDay(){
     <div class="btnrow"><button type="button" class="btn btn-gold" data-cast="${i}">🎲 Tirer les 4 figures</button>
     <button type="button" class="btn btn-ghost" data-delday="${i}">Retirer</button></div></div>`).join("");
   box.querySelectorAll("[data-dm]").forEach(inp=>inp.addEventListener("input",()=>{
-    const m=dayMatches[+inp.dataset.i]; m[inp.dataset.dm]=inp.value; m.fixture=null;m.manual=true;m.fromSchedule=false;
+    const m=dayMatches[+inp.dataset.i]; m[inp.dataset.dm]=inp.value; m.fixture=null;m.kickoff="";m.manual=true;m.fromSchedule=false;
   }));
   box.querySelectorAll("[data-cast]").forEach(b=>b.addEventListener("click",()=>{ const i=+b.dataset.cast;
     const tmp=document.createElement("div"); castInto(tmp, m=>{ dayMatches[i].mothers=m; renderDay(); }); }));
@@ -713,16 +816,23 @@ function renderDay(){
 document.getElementById("btnAddMatch").addEventListener("click",()=>{ dayMatches.push({home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value,manual:true}); renderDay(); });
 document.getElementById("btnRandomDay").addEventListener("click",()=>{ dayMatches.forEach(m=>{ m.mothers=[0,1,2,3].map(()=>Math.floor(Math.random()*16)); }); renderDay(); });
 document.getElementById("btnSaveDay").addEventListener("click",()=>{
-  const date=document.getElementById("dayDate").value||localDateISO(), batch="Journée du "+date; let added=0;
+  const date=document.getElementById("dayDate").value||localDateISO(), batch="Journée du "+date; let added=0,duplicates=0;
   dayMatches.forEach(m=>{
     if(!m.mothers||!m.home.trim()||!m.away.trim())return;
     const sh=buildCurrentShield(m.mothers), pred=applyLearning(predict(sh,DB.settings.tradition,[],[]),sh), league=LEAGUE(m.leagueId||document.getElementById("dayLeague").value);
-    DB.matches.unshift(makeRecord({date,home:m.home.trim(),away:m.away.trim(),competition:m.competition||league.name,leagueId:m.leagueId||league.id,fixture:m.fixture||null,
-      mothers:m.mothers,shield:JSON.parse(JSON.stringify(sh)),tradition:DB.settings.tradition,prediction:JSON.parse(JSON.stringify(pred)),batch}));
-    added++;
+    const rec=makeRecord({date,home:m.home.trim(),away:m.away.trim(),competition:m.competition||league.name,leagueId:m.leagueId||league.id,
+      fixture:m.fixture||null,kickoffAt:m.kickoff||null,kickoffSource:m.fixture&&m.fixture.provider||null,
+      mothers:m.mothers,shield:JSON.parse(JSON.stringify(sh)),tradition:DB.settings.tradition,prediction:JSON.parse(JSON.stringify(pred)),batch});
+    if(findDuplicatePrediction(rec)){duplicates++;return;}
+    DB.matches.unshift(rec);added++;
   });
-  if(!added){ alert("Vérifie que chaque match a deux équipes et que ses 4 figures de départ sont tirées."); return; }
-  saveDB(); renderHistory(); renderStats(); alert(added+" match(s) de la journée enregistrés ✓");
+  if(!added){
+    if(duplicates)alert(`${duplicates} doublon(s) ignoré(s) : une prédiction de même version existe déjà pour chaque match concerné.`);
+    else alert("Vérifie que chaque match a deux équipes et que ses 4 figures de départ sont tirées.");
+    return;
+  }
+  saveDB(); renderHistory(); renderStats();
+  alert(`${added} match(s) de la journée enregistrés${duplicates?`; ${duplicates} doublon(s) ignoré(s)`:""} ✓`);
 });
 document.getElementById("tabSingle").addEventListener("click",()=>{document.getElementById("tabSingle").classList.add("on");document.getElementById("tabDay").classList.remove("on");document.getElementById("sec-single").classList.remove("hidden");document.getElementById("sec-day").classList.add("hidden");updateTeamSuggestions(document.getElementById("leagueSel").value);});
 document.getElementById("tabDay").addEventListener("click",()=>{document.getElementById("tabDay").classList.add("on");document.getElementById("tabSingle").classList.remove("on");document.getElementById("sec-day").classList.remove("hidden");document.getElementById("sec-single").classList.add("hidden");if(!dayMatches.length){dayMatches=[{home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}];renderDay();}refreshDateLeagueOptions("day");});
@@ -781,9 +891,36 @@ function learnFrom(rec,direction=1){
   if(rec.result.cornersH!=null&&rec.result.cornersA!=null){const rc=rec.result.cornersH+rec.result.cornersA;DB.cornerBias=clamp(DB.cornerBias+(rc-rec.prediction.corners.total)*0.025*sign,-1,1);}
   learnEventOutcomes(rec,sign);
 }
+function validateResultPayload(result){
+  const whole=(value,max)=>Number.isInteger(value)&&value>=0&&value<=max;
+  const optionalWhole=(value,max)=>value==null||whole(value,max);
+  if(!result||typeof result!=="object")return "Résultat invalide.";
+  if(!whole(result.hg,20)||!whole(result.ag,20))return "Les scores finaux doivent être des entiers compris entre 0 et 20.";
+  if((result.htHg==null)!==(result.htAg==null))return "Saisis les deux scores de mi-temps, ou laisse les deux cases vides.";
+  if(!optionalWhole(result.htHg,20)||!optionalWhole(result.htAg,20))return "Les scores de mi-temps doivent être des entiers compris entre 0 et 20.";
+  if(result.htHg!=null&&(result.htHg>result.hg||result.htAg>result.ag))return "Un score de mi-temps ne peut pas dépasser le score final de son équipe.";
+  if((result.cornersH==null)!==(result.cornersA==null))return "Saisis les corners des deux équipes, ou laisse les deux cases vides.";
+  if(!optionalWhole(result.cornersH,40)||!optionalWhole(result.cornersA,40))return "Les corners doivent être des entiers compris entre 0 et 40.";
+  return "";
+}
+function resultHistorySnapshot(result,revision){
+  return {revision,recordedAt:normalizeZonedTimestamp(result.recordedAt),source:result.source||null,
+    sourceKey:result.sourceKey||normalizeResultSourceKey(result.source),sourceRecordId:result.sourceRecordId==null?null:String(result.sourceRecordId),
+    score:[result.hg,result.ag],halftime:[result.htHg??null,result.htAg??null],corners:[result.cornersH??null,result.cornersA??null]};
+}
 function setResult(rec,result){
+  const validation=validateResultPayload(result);if(validation)throw new Error(validation);
   if(rec.learningApplied&&rec.result)learnFrom(rec,-1);
-  rec.result=result; rec.evaluated=evaluate(rec); learnFrom(rec,1); rec.learningApplied=true; rec.editingResult=false; saveDB();
+  const recordedAt=new Date().toISOString(),source=String(result.source||"Source inconnue"),sourceKey=normalizeResultSourceKey(result.sourceKey||source);
+  const storedResult={...result,source,sourceKey,sourceRecordId:result.sourceRecordId==null?null:String(result.sourceRecordId),recordedAt,
+    events:Array.isArray(result.events)?result.events:[],scorers:Array.isArray(result.scorers)?result.scorers:[],eventsComplete:!!result.eventsComplete};
+  const previousRevision=Number.isInteger(rec.resultRevision)&&rec.resultRevision>=0?rec.resultRevision:(rec.result?1:0);
+  if(rec.result){
+    if(!Array.isArray(rec.resultHistory))rec.resultHistory=[];
+    rec.resultHistory.push(resultHistorySnapshot(rec.result,previousRevision||1));
+  }
+  rec.resultRevision=previousRevision+1;rec.result=storedResult;rec.resultRecordedAt=recordedAt;rec.resultSourceKey=sourceKey;
+  rec.evaluated=evaluate(rec);learnFrom(rec,1);rec.learningApplied=true;rec.editingResult=false;saveDB();
 }
 
 /* ================= HISTORIQUE ================= */
@@ -816,6 +953,12 @@ function renderHistory(){
     const home=esc(rec.home), away=esc(rec.away), winLabel=esc(p.winner==="home"?rec.home:p.winner==="away"?rec.away:"Match nul");
     const minis=(rec.mothers||[]).map(m=>`<span class="minifig" title="${esc(F(m).name)}">${figHTML(m,false)}</span>`).join("");
     const editing=!!rec.editingResult;
+    const predictedAtLabel=formatLocalTimestamp(rec.predictedAt),kickoffAtLabel=formatLocalTimestamp(rec.kickoffAt);
+    const timing=predictionTimingInfo(rec),timingClass=timing.kind==="before"?"ok":timing.kind==="after"?"ko":"wait";
+    const versionLabel=rec.algorithmVersion==="legacy-unknown"?"version inconnue (ancien enregistrement)":rec.algorithmVersion||"version inconnue";
+    const predictionMeta=`<div class="small">Calcul ${esc(versionLabel)} · ${predictedAtLabel?`prédiction enregistrée le ${esc(predictedAtLabel)}`:"horodatage inconnu"}${kickoffAtLabel?` · coup d’envoi prévu ${esc(kickoffAtLabel)}`:""} · <span class="tag ${timingClass}">${esc(timing.label)}</span></div>`;
+    const resultAtLabel=formatLocalTimestamp(rec.resultRecordedAt||r&&r.recordedAt);
+    const resultMeta=resultAtLabel?`<span class="small">Mis à jour le ${esc(resultAtLabel)}${rec.resultRevision>1?` · correction n°${rec.resultRevision}`:""}</span>`:"";
     let res;
     if(!r||editing){
       res=`<div class="scorein"><span class="tag ${r?"info":"wait"}">${r?"Correction":"En attente"}</span>
@@ -823,15 +966,15 @@ function renderHistory(){
         <span>–</span><input type="number" min="0" max="20" id="ag${rec.id}" value="${r?esc(r.ag):""}" placeholder="Score ext." aria-label="Buts extérieur">
         <input type="number" min="0" max="20" id="ht${rec.id}" value="${r&&r.htHg!=null?esc(r.htHg):""}" placeholder="MT dom." aria-label="Mi-temps domicile">
         <input type="number" min="0" max="20" id="hta${rec.id}" value="${r&&r.htAg!=null?esc(r.htAg):""}" placeholder="MT ext." aria-label="Mi-temps extérieur">
-        <input type="number" min="0" max="30" id="ch${rec.id}" value="${r&&r.cornersH!=null?esc(r.cornersH):""}" placeholder="Corners dom." aria-label="Corners domicile">
-        <input type="number" min="0" max="30" id="ca${rec.id}" value="${r&&r.cornersA!=null?esc(r.cornersA):""}" placeholder="Corners ext." aria-label="Corners extérieur">
+        <input type="number" min="0" max="40" id="ch${rec.id}" value="${r&&r.cornersH!=null?esc(r.cornersH):""}" placeholder="Corners dom." aria-label="Corners domicile">
+        <input type="number" min="0" max="40" id="ca${rec.id}" value="${r&&r.cornersA!=null?esc(r.cornersA):""}" placeholder="Corners ext." aria-label="Corners extérieur">
         <button class="btn btn-primary" data-validate="${rec.id}">Enregistrer</button>
         ${r?`<button class="btn btn-ghost" data-cancel-edit="${rec.id}">Annuler</button>`:`<button class="btn btn-gold" data-fetch="${rec.id}">🔄 Récupérer</button>`}</div>
         <p class="small">Les corners sont facultatifs, mais leur saisie améliore l’apprentissage. La mi-temps se renseigne par paire.</p>`;
     } else {
       const ev=resultEvaluation(rec), tag=(ok,label)=>ok==null?"":`<span class="tag ${ok?"ok":"ko"}">${label} ${ok?"✓":"✗"}</span>`;
       res=`<div class="result-line">Réel : <b>${esc(r.hg)} – ${esc(r.ag)}</b>${r.htHg!=null?` · MT ${esc(r.htHg)}–${esc(r.htAg)}`:""}
-        ${r.cornersH!=null?` · corners ${esc(r.cornersH)}–${esc(r.cornersA)}`:""}${r.source?` <span class="tag info">${esc(r.source)}</span>`:""}
+        ${r.cornersH!=null?` · corners ${esc(r.cornersH)}–${esc(r.cornersA)}`:""}${r.source?` <span class="tag info">${esc(r.source)}</span>`:""} ${resultMeta}
         ${tag(ev.winnerCorrect,"Issue")}${tag(ev.scoreExact,"Score exact")}${tag(ev.htCorrect,"Mi-temps")}${tag(ev.overCorrect,"+2,5")}${tag(ev.bttsCorrect,"BTTS")}${tag(ev.cornersCorrect,"Corners")}${tag(ev.firstScorerCorrect,"1er buteur")}
         <button type="button" class="btn btn-ghost btn-mini" data-edit-result="${rec.id}">Corriger</button></div>
         ${eventTimelineHTML(rec)}`;
@@ -841,15 +984,14 @@ function renderHistory(){
       <div class="mm">${esc(rec.date||"")}${rec.competition?` · ${esc(rec.competition)}`:""}${rec.batch?` · ${esc(rec.batch)}`:""} · ${esc(tradition)}</div>
       <div class="minifigs">${minis}</div>
       <div class="pred">Prédit : <b>${winLabel}</b> · score <b>${esc((p.score||["?","?"])[0])}–${esc((p.score||["?","?"])[1])}</b> (MT ${esc((p.htScore||["?","?"])[0])}–${esc((p.htScore||["?","?"])[1])}) · D ${pct(probs.home)} / N ${pct(probs.draw)} / E ${pct(probs.away)} · corners ${Number(corners.total||0).toFixed(1)}</div>
-      ${res}<div class="btnrow" style="margin-top:8px;"><button class="btn btn-ghost" data-del="${rec.id}">Supprimer</button></div></div>`;
+      ${predictionMeta}${res}<div class="btnrow" style="margin-top:8px;"><button class="btn btn-ghost" data-del="${rec.id}">Supprimer</button></div></div>`;
   }).join("");
   box.querySelectorAll("[data-validate]").forEach(b=>b.addEventListener("click",()=>{
     const id=+b.dataset.validate, rec=DB.matches.find(m=>m.id===id); if(!rec)return;
     const getNum=s=>{const v=document.getElementById(s+id).value;return v===""?null:Number(v);};
     const hg=getNum("hg"), ag=getNum("ag"), ht=getNum("ht"), hta=getNum("hta"), ch=getNum("ch"), ca=getNum("ca");
-    if(!Number.isInteger(hg)||!Number.isInteger(ag)||hg<0||ag<0){ alert("Saisis un score final valide."); return; }
-    if((ht==null)!==(hta==null)){ alert("Saisis les deux scores de mi-temps, ou laisse les deux cases vides."); return; }
-    if((ch==null)!==(ca==null)){ alert("Saisis les corners des deux équipes, ou laisse les deux cases vides."); return; }
+    const validation=validateResultPayload({hg,ag,htHg:ht,htAg:hta,cornersH:ch,cornersA:ca});
+    if(validation){alert(validation);return;}
     setResult(rec,{hg,ag,htHg:ht,htAg:hta,cornersH:ch,cornersA:ca,scorers:[],events:[],eventsComplete:false,source:"Saisie manuelle"});
     renderHistory(); renderStats();
   }));
@@ -1000,7 +1142,7 @@ function apiFootballResult(fx,rec){
   const cornersH=getStat(stats,homeId,fx.teams&&fx.teams.home&&fx.teams.home.name,"Corner Kicks");
   const cornersA=getStat(stats,awayId,fx.teams&&fx.teams.away&&fx.teams.away.name,"Corner Kicks");
   const scorers=events.filter(e=>e.type==="goal").map(e=>({team:e.team,name:e.name,minute:e.minute,detail:e.goalType,assist:e.assist}));
-  return {hg,ag,htHg:numOrNull(ht.home),htAg:numOrNull(ht.away),cornersH,cornersA,scorers,events,eventsComplete:Array.isArray(fx.events),source:"API-Football"};
+  return {hg,ag,htHg:numOrNull(ht.home),htAg:numOrNull(ht.away),cornersH,cornersA,scorers,events,eventsComplete:Array.isArray(fx.events),source:"API-Football",sourceRecordId:fx.fixture&&fx.fixture.id!=null?String(fx.fixture.id):null};
 }
 async function fetchApiFootball(rec){
   let fx=null;
@@ -1049,7 +1191,8 @@ function footballDataResult(m,rec){
   const cornersH=numOrNull(statH.corner_kicks??statH.cornerKicks),cornersA=numOrNull(statA.corner_kicks??statA.cornerKicks);
   return {hg,ag,htHg:numOrNull(ht.home),htAg:numOrNull(ht.away),cornersH,cornersA,
     scorers:goals.map(g=>({team:g.team,name:g.name,minute:g.minute,detail:g.detail,assist:g.assist})),events,
-    eventsComplete:Array.isArray(m.goals)&&Array.isArray(m.bookings)&&Array.isArray(m.substitutions),source:"football-data.org"};
+    eventsComplete:Array.isArray(m.goals)&&Array.isArray(m.bookings)&&Array.isArray(m.substitutions),source:"football-data.org",
+    sourceRecordId:m.id==null?null:String(m.id)};
 }
 async function fetchFootballData(rec){
   let m=null;
@@ -1125,7 +1268,8 @@ async function fetchTheSportsDB(rec){
   const goalRows=events.filter(e=>e.type==="goal");
   const cornersH=tsStatValue(statsRows,"corner","home")??numOrNull(detail.intHomeCorners),cornersA=tsStatValue(statsRows,"corner","away")??numOrNull(detail.intAwayCorners);
   return {hg:numOrNull(detail.intHomeScore),ag:numOrNull(detail.intAwayScore),htHg:numOrNull(detail.intHomeScoreHT),htAg:numOrNull(detail.intAwayScoreHT),
-    cornersH,cornersA,scorers:goalRows.map(g=>({team:g.team,name:g.name,minute:g.minute,detail:g.detail,assist:g.assist})),events,eventsComplete:Array.isArray(timelineRows),source:"TheSportsDB"};
+    cornersH,cornersA,scorers:goalRows.map(g=>({team:g.team,name:g.name,minute:g.minute,detail:g.detail,assist:g.assist})),events,eventsComplete:Array.isArray(timelineRows),
+    source:"TheSportsDB",sourceRecordId:detail.idEvent||ev.idEvent||null};
 }
 function theSportsDBScheduleItem(e,leagueId){
   return {home:e.strHomeTeam||"",away:e.strAwayTeam||"",date:e.dateEvent||"",kickoff:e.strTime||"",status:e.strStatus||"",
@@ -1442,12 +1586,14 @@ document.getElementById("apiFootballKey").addEventListener("change",e=>{DB.setti
 function importDatabase(d){
   const hadLearned=d.learned&&Object.keys(d.learned).length>0,hadEventTraining=d.learnedEvents&&["redCard","penalty"].some(k=>d.learnedEvents[k]&&d.learnedEvents[k].n>0);
   const oldFdKey=DB.settings.apiKey||"",oldApiFootballKey=DB.settings.apiFootballKey||"";
-  DB=Object.assign({matches:[],learned:{},learnedEvents:emptyEventLearning(),goalBias:0,cornerBias:0,leagueCache:{}},d);
+  DB=Object.assign({dataSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,matches:[],learned:{},learnedEvents:emptyEventLearning(),goalBias:0,cornerBias:0,leagueCache:{}},d);
   DB.settings=Object.assign({},DEFAULT_SETTINGS,DB.settings||{});
   DB.settings.apiKey=DB.settings.apiKey||oldFdKey;DB.settings.apiFootballKey=DB.settings.apiFootballKey||oldApiFootballKey;
   DB.learned=DB.learned&&typeof DB.learned==="object"?DB.learned:{};
   DB.learnedEvents=normalizeEventLearning(DB.learnedEvents);
   DB.leagueCache=DB.leagueCache&&typeof DB.leagueCache==="object"?DB.leagueCache:{};
+  DB.matches=DB.matches.map(normalizeSavedRecord).filter(m=>m&&typeof m==="object"&&!Array.isArray(m));
+  DB.dataSchemaVersion=LOCAL_DATA_SCHEMA_VERSION;
   DB.matches.forEach(m=>{m.editingResult=false;if(m.result&&m.learningApplied===undefined)m.learningApplied=hadLearned;});
   if(!hadLearned){DB.goalBias=0;DB.cornerBias=0;DB.learned={};DB.learnedEvents=emptyEventLearning();DB.matches.filter(m=>m.result).forEach(m=>{m.learningApplied=false;learnFrom(m,1);m.learningApplied=true;});}
   else if(!hadEventTraining)rebuildEventLearningFromHistory();
@@ -1466,7 +1612,7 @@ document.getElementById("btnExport").addEventListener("click",()=>{const backup=
 document.getElementById("fileImport").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(d&&Array.isArray(d.matches)){if(!confirm("Importer ce fichier remplacera l’historique et l’apprentissage actuels. Continuer ?"))return;importDatabase(d);saveDB();syncSettingsUI();renderHistory();renderStats();alert("Données importées ✓");}else alert("Fichier invalide.");}catch(err){alert("Fichier invalide.");}finally{e.target.value="";}};
   r.readAsText(f);});
-document.getElementById("btnReset").addEventListener("click",()=>{if(!confirm("Tout effacer (historique + apprentissage) ? Irréversible."))return;DB={matches:[],learned:{},learnedEvents:emptyEventLearning(),goalBias:0,cornerBias:0,leagueCache:{},settings:DB.settings};saveDB();renderHistory();renderStats();});
+document.getElementById("btnReset").addEventListener("click",()=>{if(!confirm("Tout effacer (historique + apprentissage) ? Irréversible."))return;DB={dataSchemaVersion:LOCAL_DATA_SCHEMA_VERSION,matches:[],learned:{},learnedEvents:emptyEventLearning(),goalBias:0,cornerBias:0,leagueCache:{},settings:DB.settings};saveDB();renderHistory();renderStats();});
 
 /* ================= INIT ================= */
 fillLeagueSelectors();syncSettingsUI();rebuildEventLearningFromHistory();
