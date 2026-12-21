@@ -2,11 +2,16 @@
 
 Application web autonome de prédiction ludique par géomancie africaine Latourou. Elle est composée d'un seul fichier HTML, sans compilation, serveur applicatif, base de données, framework ni dépendance externe.
 
-Dans **Match unique**, les rencontres de la ligue et de la date choisies sont chargées automatiquement. Sélectionner une rencontre remplit les champs domicile/extérieur et conserve l'identifiant du match pour retrouver plus facilement son résultat. En **Journée**, le calendrier se recharge automatiquement après le choix de la ligue ou de la date.
+Dans **Match unique**, les menus de ligues/compétitions sont filtrés selon les matchs repérés pour la date sélectionnée. Le filtre utilise les calendriers date entière des fournisseurs activés et fusionne leurs résultats ; la liste conserve **Autre / personnalisée** pour la saisie manuelle. Si aucun calendrier ne peut être vérifié, la liste complète reste disponible avec un message explicatif. Après le choix d'une ligue et d'une date, ses rencontres se chargent automatiquement ; sélectionner un match remplit les champs domicile/extérieur et conserve l'identifiant pour retrouver plus facilement son résultat. En **Journée**, le menu est filtré selon la date de cette journée et le calendrier se recharge après le choix de la ligue ou de la date.
 
-Dans **Réglages → Calcul et présentation du bouclier**, **Latourou** reste le mode par défaut et conserve son calcul classique. **GEOBOARD** reproduit la séquence de la feuille Excel : les quatre figures de départ sont les sources `Traçage!M1:M4`, les Filles sont obtenues par transposition, puis les associations sont calculées ligne par ligne. Le code de la première figure (table `Nature!D2:E17`, nom défini `Figure`) sélectionne le décalage de maisons via la table `Numero`. Les lignes s'affichent en `I`/`II` ; l'addition suit `EST.PAIR` (somme impaire → `I`, paire → `II`).
+Dans **Réglages → Calcul et présentation du bouclier**, **Latourou** reste le mode par défaut et conserve son calcul classique. **GEOBOARD** reproduit la feuille Excel : les quatre figures de départ correspondent aux sources `Traçage!M1:M4`, les Filles sont obtenues par transposition, puis les associations sont calculées ligne par ligne. Le code de la première figure (table `Nature!D2:E17`, nom défini `Figure`) décale cycliquement les maisons **et leur disposition dans la grille**. Les lignes s'affichent en `I`/`II` ; l'addition suit `EST.PAIR` (somme impaire → `I`, paire → `II`). Le choix de tradition pour les interprétations/prévisions reste indépendant du mode de calcul.
 
-Vérification de référence : pour les sources `2111`, `2212`, `2211`, `1122`, le code Excel de la première figure est `3`. Le mode GEOBOARD reproduit alors les 16 valeurs de la capture, de M1 à M16 : `2211, 1122, 2221, 1221, 1112, 1212, 2121, 1111, 1222, 2122, 1212, 1122, 2112, 2221, 2111, 2212`. Le choix de tradition pour les interprétations/prévisions reste indépendant du mode de calcul.
+Vérifications de référence :
+
+- Pour les sources `2111`, `2212`, `2211`, `1122`, le code de départ est `3`. Les valeurs par maison M1–M16 sont `2211, 1122, 2221, 1221, 1112, 1212, 2121, 1111, 1222, 2122, 1212, 1122, 2112, 2221, 2111, 2212`. L'ordre visuel Excel commence par `6, 5, 4, 3, 2, 1, 16, 15`.
+- Pour la capture Chelsea–Aston Villa, les sources sont `1111`, `2111`, `2222`, `2121`, avec code de départ `5`. Les valeurs par maison M1–M16 sont `1222, 1121, 1122, 1121, 1222, 2121, 2121, 2221, 1121, 2122, 1221, 2112, 1111, 2111, 2222, 2121`. L'ordre visuel commence par `4, 3, 2, 1, 16, 15, 14, 13`, puis `8, 7, 6, 5`, `10, 9`, `11, 12`.
+
+Les régressions vérifient les exemples GEOBOARD, le rendu de grille pour les 16 codes de départ, le maintien de Latourou par défaut, ainsi que le filtrage des ligues par date, la fusion/déduplication des fournisseurs et le choix de secours manuel. Depuis la racine du projet, lancez `node tests/geoboard-regression.js` et `node tests/league-availability-regression.js`.
 
 ## Publier gratuitement sur GitHub Pages
 
@@ -18,7 +23,7 @@ https://VOTRE-PSEUDO.github.io/geomancie-foot/
 
 1. Créez un compte sur [github.com](https://github.com/) ou connectez-vous.
 2. Créez un nouveau dépôt public nommé exactement `geomancie-foot`. Pour éviter un conflit de fichiers, ne l'initialisez pas avec un README.
-3. Décompressez le paquet de publication, puis importez `index.html`, `README.md` et `.nojekyll` à la racine du dépôt avec **Add file → Upload files**. Vous pouvez aussi simplement importer les fichiers présents dans ce dossier.
+3. Décompressez le paquet de publication, puis importez `index.html`, `README.md` et `.nojekyll` à la racine du dépôt avec **Add file → Upload files**. Ajoutez aussi le dossier `tests` pour conserver les régressions avec le code source ; il n'est pas requis pour servir le site. Vous pouvez également importer les fichiers présents dans ce dossier.
 4. Dans le dépôt, ouvrez **Settings → Pages**.
 5. Dans **Build and deployment**, choisissez **Deploy from a branch**, sélectionnez `main` et le dossier `/(root)`, puis cliquez **Save**.
 6. Attendez la publication, puis cliquez sur **Visit site** dans la page Pages. La première publication peut prendre quelques minutes.

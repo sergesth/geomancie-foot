@@ -169,6 +169,7 @@
         <div><label>Ligue / compétition</label><select id="leagueSel"></select></div>
         <div><label>Date du match</label><input type="date" id="matchDate"></div>
       </div>
+      <p class="small" id="singleLeagueAvailability" aria-live="polite">Les ligues proposées sont filtrées selon les matchs disponibles à la date choisie.</p>
       <div class="row2">
         <div><label for="singleFixtureSel">Matchs de cette date — choisir pour remplir les équipes</label>
           <select id="singleFixtureSel" aria-describedby="singleFixtureStatus"><option value="">Choisis une ligue et une date</option></select></div>
@@ -176,7 +177,7 @@
           <button type="button" class="btn btn-ghost" id="btnLoadSingleFixtures">↻ Actualiser les matchs</button>
         </div>
       </div>
-      <p class="small" id="singleFixtureStatus" aria-live="polite">Les matchs se chargent automatiquement après le choix de la ligue ou de la date. Tu peux aussi saisir les équipes manuellement.</p>
+      <p class="small" id="singleFixtureStatus" aria-live="polite">Les ligues du menu sont filtrées selon les matchs disponibles pour la date choisie. Les matchs se chargent après le choix d'une ligue ; tu peux aussi saisir les équipes manuellement.</p>
       <label>Nom de compétition personnalisé (facultatif)</label><input type="text" id="competition" placeholder="Laisser vide pour reprendre la ligue choisie">
       <p class="small">Les équipes suggérées sont indicatives : tu peux toujours saisir n’importe quel nom.</p>
       <div class="row2">
@@ -200,6 +201,7 @@
         <div><label>Date des rencontres</label><input type="date" id="dayDate"></div>
         <div><label>Ligue à charger</label><select id="dayLeague"></select></div>
       </div>
+      <p class="small" id="dayLeagueAvailability" aria-live="polite">Les ligues proposées sont filtrées selon les matchs disponibles à la date choisie.</p>
       <div class="btnrow">
         <button class="btn btn-primary" id="btnLoadLeagueMatches">↻ Actualiser les matchs</button>
         <span class="small" id="dayLoadStatus" aria-live="polite"></span>
@@ -210,7 +212,7 @@
         <button class="btn btn-gold" id="btnRandomDay">🎲 Tirer les 4 figures de tous</button>
         <button class="btn btn-primary" id="btnSaveDay">💾 Générer et enregistrer</button>
       </div>
-      <p class="small">Les matchs se chargent automatiquement après le choix de la date ou de la ligue ; utilise « Actualiser » si nécessaire. La couverture dépend du fournisseur. Tu peux toujours ajouter un match manuellement ; chaque rencontre reçoit ses quatre figures de départ et le calcul du mode choisi.</p>
+      <p class="small">Le menu des ligues est filtré selon les matchs disponibles pour la date choisie. Les rencontres se chargent après le choix de la date ou de la ligue ; utilise « Actualiser » si nécessaire. La couverture dépend du fournisseur. Tu peux toujours ajouter un match manuellement ; chaque rencontre reçoit ses quatre figures de départ et le calcul du mode choisi.</p>
     </section>
 
     <!-- BOUCLIER / MAISONS -->
@@ -328,13 +330,23 @@ const HOUSES = [
   {n:15, role:"Juge", title:"Le Juge", foot:"Conclusion : issue probable du match."},
   {n:16, role:"Réconciliateur", title:"La Parole", foot:"Confirmation, tournant décisif."}
 ];
-/* Disposition de la feuille Vue de GEOBOARD, exprimée en rangée/colonne d'une grille de 8 colonnes. */
-const GEOBOARD_LAYOUT = {
+/* Disposition de référence de la feuille Vue (code de départ 3), rangée/colonne sur 8 colonnes.
+   Dans Excel, les numéros visibles pivotent avec le code Figure de la source M1.
+   Les cases restent aux mêmes coordonnées; leurs numéros sont décalés cycliquement. */
+const GEOBOARD_BASE_START_CODE = 3;
+const GEOBOARD_BASE_LAYOUT = {
   6:[1,1],5:[1,2],4:[1,3],3:[1,4],2:[1,5],1:[1,6],16:[1,7],15:[1,8],
   10:[2,1],9:[2,3],8:[2,5],7:[2,7],
   12:[3,2],11:[3,6],13:[4,3],14:[4,5]
 };
-const GEOBOARD_ORDER = [6,5,4,3,2,1,16,15,10,9,8,7,12,11,13,14];
+const GEOBOARD_BASE_ORDER = [6,5,4,3,2,1,16,15,10,9,8,7,12,11,13,14];
+function geoboardViewFor(startCode){
+  const delta=startCode-GEOBOARD_BASE_START_CODE;
+  const order=GEOBOARD_BASE_ORDER.map(baseHouse=>((baseHouse-1-delta)%16+16)%16+1);
+  const layout={};
+  order.forEach((house,index)=>{layout[house]=GEOBOARD_BASE_LAYOUT[GEOBOARD_BASE_ORDER[index]];});
+  return {order,layout};
+}
 
 /* ================= TRADITIONS (correspondance des positions) ================= */
 /* indices de positions : 0-3 Mères, 4-7 Filles, 8-11 Nièces, 12 Témoin droit, 13 Témoin gauche, 14 Juge, 15 Réconciliateur */
@@ -585,14 +597,15 @@ function maybeGenerate(){
 }
 function renderShield(){
   const sh=currentShield, geoboard=DB.settings.shieldLayout==="geoboard";
-  const order=(geoboard?GEOBOARD_ORDER:HOUSES.map(h=>h.n)).map(n=>HOUSES[n-1]);
+  const geoView=geoboard?geoboardViewFor(sh.geoboard.startCode):null;
+  const order=(geoboard?geoView.order:HOUSES.map(h=>h.n)).map(n=>HOUSES[n-1]);
   const cells=order.map(h=>{
     const v=sh.positions[h.n-1], f=F(v), cls=h.role==="Juge"?"judge":h.role==="Témoin"?"wit":h.role==="Réconciliateur"?"rec":"";
-    const pos=geoboard?GEOBOARD_LAYOUT[h.n]:null, place=pos?` style="grid-row:${pos[0]};grid-column:${pos[1]};"`:"";
+    const pos=geoboard?geoView.layout[h.n]:null, place=pos?` style="grid-row:${pos[0]};grid-column:${pos[1]};"`:"";
     return `<div class="hcell ${cls}" data-house="${h.n}"${place}><span class="hn">M${h.n}</span>${geoboard?figRomanHTML(v):figHTML(v,true)}<div class="nm">${f.name}</div><div class="el">${f.el} · ${f.dir}</div>${showLatin()?`<div class="lat">${f.lat}</div>`:""}<div class="small" style="font-size:10px;">${h.title}</div></div>`;
   }).join("");
   const layout=geoboard?`<div class="shield-scroll"><div class="houses geoboard" role="group" aria-label="Disposition GEOBOARD des 16 maisons">${cells}</div></div>`:`<div class="houses">${cells}</div>`;
-  const note=geoboard?`Calcul GEOBOARD Excel (code de départ ${sh.geoboard.startCode}) : sources, transposition puis associations; disposition 6–5–4–3–2–1–16–15, puis 10–9–8–7, 12–11 et 13–14. I = ligne simple ; II = ligne double.`:"Latourou : M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).";
+  const note=geoboard?`Calcul GEOBOARD Excel (code de départ ${sh.geoboard.startCode}) : sources, transposition puis associations; ordre affiché : ${geoView.order.join("–")}. I = ligne simple ; II = ligne double.`:"Latourou : M1-M4 Mères · M5-M8 Filles · M9-M12 Nièces · M13-M14 Témoins · M15 Juge · M16 Réconciliateur (« parole de Dieu »).";
   document.getElementById("shieldOut").innerHTML=`${layout}<p class="small" style="margin-top:10px;">${note}</p>`;
 }
 function bar(label,val,cls){ return `<div class="probbar"><div class="pl"><span>${label}</span><b>${pct(val)}</b></div><div class="track"><div class="fill ${cls}" style="width:${Math.round(val*100)}%"></div></div></div>`; }
@@ -650,10 +663,10 @@ document.getElementById("btnClearMothers").addEventListener("click",()=>{ selMot
   if(currentPred)renderPred();
 }));
 ["playersHome","playersAway"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{if(currentShield)maybeGenerate();}));
-document.getElementById("leagueSel").addEventListener("change",e=>{DB.settings.leagueId=e.target.value;DB.settings.dayLeagueId=e.target.value;document.getElementById("dayLeague").value=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadSingleFixtures({criteriaChanged:true});});
-document.getElementById("matchDate").addEventListener("change",()=>loadSingleFixtures({criteriaChanged:true}));
-document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadDayFixtures();});
-document.getElementById("dayDate").addEventListener("change",()=>loadDayFixtures());
+document.getElementById("leagueSel").addEventListener("change",e=>{DB.settings.leagueId=e.target.value;updateTeamSuggestions(e.target.value);saveDB();return loadSingleFixtures({criteriaChanged:true});});
+document.getElementById("matchDate").addEventListener("change",()=>refreshDateLeagueOptions("single"));
+document.getElementById("dayLeague").addEventListener("change",e=>{DB.settings.dayLeagueId=e.target.value;saveDB();return loadDayFixtures();});
+document.getElementById("dayDate").addEventListener("change",()=>refreshDateLeagueOptions("day"));
 document.getElementById("traditionSel").addEventListener("change",e=>{DB.settings.tradition=e.target.value;saveDB();maybeGenerate();});
 document.getElementById("shieldLayoutSel").addEventListener("change",e=>{DB.settings.shieldLayout=e.target.value==="geoboard"?"geoboard":"latourou";saveDB();renderPicker();if(currentShield)maybeGenerate();});
 document.getElementById("showLatin").addEventListener("change",e=>{DB.settings.showLatin=e.target.checked;saveDB();if(currentShield)renderShield();});
@@ -711,7 +724,7 @@ document.getElementById("btnSaveDay").addEventListener("click",()=>{
   saveDB(); renderHistory(); renderStats(); alert(added+" match(s) de la journée enregistrés ✓");
 });
 document.getElementById("tabSingle").addEventListener("click",()=>{document.getElementById("tabSingle").classList.add("on");document.getElementById("tabDay").classList.remove("on");document.getElementById("sec-single").classList.remove("hidden");document.getElementById("sec-day").classList.add("hidden");updateTeamSuggestions(document.getElementById("leagueSel").value);});
-document.getElementById("tabDay").addEventListener("click",()=>{document.getElementById("tabDay").classList.add("on");document.getElementById("tabSingle").classList.remove("on");document.getElementById("sec-day").classList.remove("hidden");document.getElementById("sec-single").classList.add("hidden");updateTeamSuggestions(document.getElementById("dayLeague").value);if(!dayMatches.length){dayMatches=[{home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}];renderDay();}loadDayFixtures();});
+document.getElementById("tabDay").addEventListener("click",()=>{document.getElementById("tabDay").classList.add("on");document.getElementById("tabSingle").classList.remove("on");document.getElementById("sec-day").classList.remove("hidden");document.getElementById("sec-single").classList.add("hidden");if(!dayMatches.length){dayMatches=[{home:"",away:"",mothers:null,leagueId:document.getElementById("dayLeague").value}];renderDay();}refreshDateLeagueOptions("day");});
 
 /* ================= ÉVALUATION & APPRENTISSAGE ================= */
 function outcome(hg,ag){ return hg>ag?"home":hg<ag?"away":"draw"; }
@@ -1161,6 +1174,128 @@ async function fetchLeagueSchedule(date,leagueId){
   }
   return {matches:[],source:null,errors};
 }
+const DATE_LEAGUE_AVAILABILITY_CACHE=new Map();
+const DATE_LEAGUE_REQUESTS={single:0,day:0};
+const DATE_LEAGUE_CACHE_TTL=15*60*1000;
+function clearDateLeagueAvailabilityCache(){DATE_LEAGUE_AVAILABILITY_CACHE.clear();}
+function dateLeagueSources(){
+  const selected=DB.settings.provider||"auto";
+  if(selected!=="auto")return [selected];
+  return [...(DB.settings.apiFootballKey?["api-football"]:[]),...(DB.settings.apiKey?["football-data"]:[]),"thesportsdb"];
+}
+function knownApiFootballLeagueId(f,date){
+  const sourceId=String(f&&f.league&&f.league.id||"");
+  if(!sourceId)return null;
+  const exact=LEAGUES.find(l=>l.id!=="autre"&&l.af&&String(l.af)===sourceId);
+  if(exact)return exact.id;
+  const cached=LEAGUES.find(l=>l.id!=="autre"&&DB.leagueCache&&String(DB.leagueCache[l.id+":"+seasonForLeague(date,l.id)]||"")===sourceId);
+  if(cached)return cached.id;
+  const candidates=LEAGUES.filter(l=>l.id!=="autre"&&apiFootballLeagueMatch(f,l.id));
+  return candidates.length===1?candidates[0].id:null;
+}
+function knownFootballDataLeagueId(match){
+  const code=String(match&&match.competition&&match.competition.code||"");
+  const exact=LEAGUES.find(l=>l.id!=="autre"&&l.fd&&String(l.fd)===code);
+  if(exact)return exact.id;
+  const name=norm(match&&match.competition&&match.competition.name||"");
+  if(!name)return null;
+  const candidates=LEAGUES.filter(l=>l.id!=="autre"&&l.fd&&norm(l.name.split("(")[0])===name);
+  return candidates.length===1?candidates[0].id:null;
+}
+function knownTheSportsDbLeagueId(event){
+  const sourceId=String(event&&event.idLeague||"");
+  const exact=LEAGUES.find(l=>l.id!=="autre"&&l.ts&&String(l.ts)===sourceId);
+  if(exact)return exact.id;
+  const name=norm(event&&event.strLeague||"");
+  if(!name)return null;
+  let candidates=LEAGUES.filter(l=>l.id!=="autre"&&l.ts&&norm(l.name.split("(")[0])===name);
+  if(candidates.length===1)return candidates[0].id;
+  const country=norm(event&& (event.strCountry||event.strCountryName)||"");
+  if(country&&candidates.length>1){
+    candidates=candidates.filter(l=>norm(l.country)===country||norm(l.name).includes(country));
+    if(candidates.length===1)return candidates[0].id;
+  }
+  return null;
+}
+async function fetchDateLeagueItems(date,source){
+  if(source==="api-football"){
+    const q=new URLSearchParams({date});
+    const d=await apiFootballGet("fixtures?"+q.toString(),90000);
+    return (d.response||[]).map(f=>({leagueId:knownApiFootballLeagueId(f,date),home:f.teams&&f.teams.home&&f.teams.home.name||"",away:f.teams&&f.teams.away&&f.teams.away.name||""})).filter(m=>m.home&&m.away);
+  }
+  if(source==="football-data"){
+    const q=new URLSearchParams({date});
+    const d=await footballDataGet("matches?"+q.toString(),90000);
+    return (d.matches||[]).map(m=>({leagueId:knownFootballDataLeagueId(m),home:m.homeTeam&&m.homeTeam.name||"",away:m.awayTeam&&m.awayTeam.name||""})).filter(m=>m.home&&m.away);
+  }
+  if(source==="thesportsdb"){
+    const q=new URLSearchParams({d:date,s:"Soccer"});
+    const d=await tsGet("eventsday.php?"+q.toString(),90000);
+    return (d.events||[]).map(e=>({leagueId:knownTheSportsDbLeagueId(e),home:e.strHomeTeam||"",away:e.strAwayTeam||""})).filter(m=>m.home&&m.away);
+  }
+  throw new Error("Fournisseur de calendrier inconnu");
+}
+async function getDateLeagueAvailability(date){
+  const sources=dateLeagueSources(),cacheKey=[date,DB.settings.provider||"auto",sources.join(",")].join("|");
+  const cached=DATE_LEAGUE_AVAILABILITY_CACHE.get(cacheKey),now=Date.now();
+  if(cached&&cached.value&&cached.expires>now)return cached.value;
+  if(cached&&cached.promise)return cached.promise;
+  const promise=(async()=>{
+    const results=await Promise.all(sources.map(async source=>{
+      try{return {source,ok:true,items:await fetchDateLeagueItems(date,source)};}
+      catch(error){return {source,ok:false,error:error&&error.message||String(error),items:[]};}
+    }));
+    const good=results.filter(r=>r.ok),errors=results.filter(r=>!r.ok).map(r=>`${PROVIDER_LABEL[r.source]||r.source}: ${r.error}`);
+    const matchKeys=new Map();
+    good.forEach(result=>result.items.forEach(match=>{
+      if(!match.leagueId||match.leagueId==="autre")return;
+      if(!matchKeys.has(match.leagueId))matchKeys.set(match.leagueId,new Set());
+      matchKeys.get(match.leagueId).add(norm(match.home)+"|"+norm(match.away));
+    }));
+    const rows=LEAGUES.filter(l=>l.id!=="autre"&&matchKeys.has(l.id)).map(l=>({id:l.id,name:l.name,count:matchKeys.get(l.id).size}));
+    return {ok:good.length>0,rows,errors,sources:good.map(r=>r.source)};
+  })();
+  DATE_LEAGUE_AVAILABILITY_CACHE.set(cacheKey,{promise});
+  const result=await promise;
+  DATE_LEAGUE_AVAILABILITY_CACHE.set(cacheKey,{value:result,expires:Date.now()+(result.ok?DATE_LEAGUE_CACHE_TTL:30000)});
+  return result;
+}
+function leagueAvailabilityText(result,date){
+  if(!result.ok)return `Impossible de vérifier les calendriers pour le ${date}. La liste complète reste affichée ; vérifie le fournisseur, la connexion ou la clé API.`;
+  if(!result.rows.length)return `Aucune ligue reconnue n'a de match pour le ${date}. « Autre / personnalisée » reste disponible pour une saisie manuelle.${result.errors.length?" Vérification partielle : "+result.errors.join(" · "):""}`;
+  const partial=result.errors.length?" Vérification partielle : "+result.errors.join(" · "):"";
+  return `${result.rows.length} ligue(s) avec au moins un match pour le ${date}.${partial}`;
+}
+function dateLeagueOptions(select,result,previousId){
+  const rows=result.ok?result.rows:LEAGUES.filter(l=>l.id!=="autre").map(l=>({id:l.id,name:l.name,count:null}));
+  const options=rows.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}${Number.isFinite(l.count)?` · ${l.count} match(s)`:""}</option>`);
+  options.push('<option value="autre">Autre / personnalisée (saisie manuelle)</option>');
+  select.innerHTML=options.join("");
+  const ids=new Set([...rows.map(l=>l.id),"autre"]);
+  const selected=ids.has(previousId)?previousId:(rows[0]&&rows[0].id)||"autre";
+  select.value=selected;
+  return selected;
+}
+async function refreshDateLeagueOptions(mode,{reload=true}={}){
+  const single=mode==="single",select=document.getElementById(single?"leagueSel":"dayLeague");
+  const dateInput=document.getElementById(single?"matchDate":"dayDate"),message=document.getElementById(single?"singleLeagueAvailability":"dayLeagueAvailability");
+  const date=dateInput.value||localDateISO(),requestId=++DATE_LEAGUE_REQUESTS[mode];
+  const oldValue=select.value||(single?DB.settings.leagueId:DB.settings.dayLeagueId);
+  select.disabled=true;message.textContent=`Recherche des ligues avec des matchs le ${date}…`;
+  let result;
+  try{result=await getDateLeagueAvailability(date);}
+  catch(error){result={ok:false,rows:[],errors:[error&&error.message||String(error)]};}
+  if(requestId!==DATE_LEAGUE_REQUESTS[mode])return;
+  const selected=dateLeagueOptions(select,result,oldValue);
+  if(single){DB.settings.leagueId=selected;updateTeamSuggestions(selected);}
+  else DB.settings.dayLeagueId=selected;
+  message.textContent=leagueAvailabilityText(result,date);
+  saveDB();select.disabled=false;
+  if(reload){
+    if(single)await loadSingleFixtures({criteriaChanged:true});
+    else await loadDayFixtures();
+  }
+}
 function scheduleTimeLabel(match){
   const raw=String(match.kickoff||"");if(!raw)return "";
   if(raw.includes("T")){const d=new Date(raw);if(Number.isFinite(d.getTime()))return d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});}
@@ -1262,9 +1397,9 @@ document.getElementById("btnFetchAll").addEventListener("click",async()=>{
     logFetch("Terminé.");
   }finally{btn.disabled=false;}
 });
-document.getElementById("providerSel").addEventListener("change",e=>{DB.settings.provider=e.target.value;saveDB();loadSingleFixtures();});
-document.getElementById("apiKey").addEventListener("change",e=>{DB.settings.apiKey=e.target.value.trim();saveDB();loadSingleFixtures();});
-document.getElementById("apiFootballKey").addEventListener("change",e=>{DB.settings.apiFootballKey=e.target.value.trim();saveDB();loadSingleFixtures();});
+document.getElementById("providerSel").addEventListener("change",e=>{DB.settings.provider=e.target.value;clearDateLeagueAvailabilityCache();saveDB();refreshDateLeagueOptions("single");refreshDateLeagueOptions("day");});
+document.getElementById("apiKey").addEventListener("change",e=>{DB.settings.apiKey=e.target.value.trim();clearDateLeagueAvailabilityCache();saveDB();refreshDateLeagueOptions("single");refreshDateLeagueOptions("day");});
+document.getElementById("apiFootballKey").addEventListener("change",e=>{DB.settings.apiFootballKey=e.target.value.trim();clearDateLeagueAvailabilityCache();saveDB();refreshDateLeagueOptions("single");refreshDateLeagueOptions("day");});
 
 /* ================= EXPORT / IMPORT / RESET ================= */
 function importDatabase(d){
@@ -1299,7 +1434,8 @@ document.getElementById("btnReset").addEventListener("click",()=>{if(!confirm("T
 /* ================= INIT ================= */
 fillLeagueSelectors();syncSettingsUI();rebuildEventLearningFromHistory();
 document.getElementById("matchDate").value=localDateISO();document.getElementById("dayDate").value=localDateISO();
-renderPicker();renderHistory();renderStats();loadSingleFixtures();
+renderPicker();renderHistory();renderStats();
+refreshDateLeagueOptions("single");refreshDateLeagueOptions("day",{reload:false});
 </script>
 </body>
 </html>
